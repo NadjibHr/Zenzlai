@@ -1,0 +1,7 @@
+# Voice input (speech to text). Versions chosen so that every compiled part
+# has ready-made packages for Windows x64 and macOS 13+ on Apple Silicon (Python 3.12).
+faster-whisper==1.2.1
+ctranslate2==4.9.1
+av==15.1.0
+onnxruntime==1.23.2
+tokenizers==0.23.3
