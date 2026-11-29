@@ -1,0 +1,333 @@
+/* The model catalogue picker (used by the wizard and by the Models page) and the shared job rows. */
+(function () {
+  "use strict";
+  const LA = window.LA, h = LA.h, F = LA.fmt;
+  const GROUPS = [
+    ["coder", "Code", "Write, fix and explain programs."],
+    ["reason", "Reasoning", "Careful step-by-step thinking: maths, electronics, plans."],
+    ["chat", "Chat", "Everyday questions, summaries and long texts."],
+    ["vision", "Images", "Look at schematics, screenshots and photos."],
+  ];
+  const VERDICT = { fast: "Fast", slow: "Works, slower", no: "Won't fit" };
+
+  /* One short line per verdict: the full sentence from the server stays in the tooltip and in the expanded list. */
+  function shortReason(x) {
+    const r = String(x.reason || "");
+    if (x.verdict === "no") return "Too big for this computer";
+    if (x.verdict === "fast") return /normal memory/i.test(r) ? "Partly in normal memory, still fast" : "Fits in graphics memory";
+    return /no suitable graphics|on the processor using/i.test(r) ? "Runs on the processor, slow" : "Runs partly on the processor, slower";
+  }
+
+  function mount(root, data, opts) {
+    opts = opts || {};
+    const freeBytes = ((data.hardware.disk || {}).free_mb || 0) * 1048576;
+    const sel = new Map();                      // model_id -> variant_id (one version per model)
+    let voice = !!opts.preselect && !!data.voice.choice && !data.voice.installed;
+    const byModel = {};
+    data.models.forEach((m) => {
+      const ev = {}; (m.evaluation.variants || []).forEach((e) => { ev[e.variant_id] = e; });
+      byModel[m.id] = { m, ev };
+    });
+    const bytesOf = (mid, vid) => {
+      const { m, ev } = byModel[mid], v = m.variants.find((x) => x.id === vid);
+      return (ev[vid] && ev[vid].download_bytes) || (v ? v.size_bytes + ((v.mmproj || {}).size_bytes || 0) : 0);
+    };
+    const verdictOf = (mid, vid) => ((byModel[mid].ev[vid] || {}).verdict) || "no";
+    /* the recommended version: best quality that is Fast; else the best that works slower; else none */
+    function recommended(m) {
+      const e = m.evaluation;
+      if (e.best_quality && verdictOf(m.id, e.best_quality) === "fast") return e.best_quality;
+      const slow = m.variants.filter((v) => verdictOf(m.id, v.id) === "slow").sort((a, b) => (b.quality_rank || 0) - (a.quality_rank || 0));
+      return slow.length ? slow[0].id : null;
+    }
+
+    function preselect() {
+      let used = (data.engine.installed ? 0 : data.engine.size_bytes) + (voice ? data.voice.size_bytes : 0);
+      let anyEyes = data.models.some((m) => m.installed_variant && m.vision);
+      for (const [role] of GROUPS) {
+        if (role === "vision" && anyEyes) continue;
+        const pick = data.models.find((m) => {
+          if (m.custom) return false;               // models added by hand are never chosen for the user
+          const primary = (m.roles || [])[0] === role;
+          const best = m.evaluation.best_quality;
+          return primary && !m.uncensored && best && verdictOf(m.id, best) === "fast" && !m.installed_variant;
+        });
+        if (!pick) continue;
+        const size = bytesOf(pick.id, pick.evaluation.best_quality);
+        if (freeBytes && used + size > freeBytes) continue;       // keep the preselection inside the free space
+        sel.set(pick.id, pick.evaluation.best_quality);
+        used += size;
+        if (pick.vision) anyEyes = true;
+      }
+    }
+    if (opts.preselect) preselect();
+
+    const list = h("div", { class: "cat" });
+    const totals = h("div", { class: "tot" + (opts.flat ? " flat" : "") });
+    root.append(list, totals);
+
+    /* ---- build ---- */
+    const rows = [];                            // {mid, vid, input}
+    const pickBtns = [];
+    const cards = {};                           // model_id -> {details, none}
+    GROUPS.forEach(([role, title, blurb]) => {
+      const models = data.models.filter((m) => ((m.roles || [])[0] || "chat") === role);
+      if (!models.length) return;
+      const group = h("section", { class: "cat-group", "aria-label": title }, h("div", { class: "sec-title", text: title + " · " + models.length }), h("p", { class: "caption", text: blurb }));
+      models.forEach((m) => group.append(card(m)));
+      list.append(group);
+    });
+    const known = new Set(GROUPS.map((g) => g[0]));
+    const others = data.models.filter((m) => !known.has((m.roles || [])[0]));
+    if (others.length) {
+      const group = h("section", { class: "cat-group" }, h("div", { class: "sec-title", text: "Other" }));
+      others.forEach((m) => group.append(card(m)));
+      list.append(group);
+    }
+    if (!data.models.length) list.append(h("div", { class: "empty-state", text: "The catalogue is empty." }));
+
+    function radioRow(m, v, recId) {
+      const x = byModel[m.id].ev[v.id] || { verdict: "no", reason: "" };
+      const have = m.installed_variant === v.id;
+      const size = bytesOf(m.id, v.id), isRec = recId === v.id;
+      const input = h("input", { type: "radio", name: m.id, "aria-label": `${m.name}, ${F.gb(size)}, ${v.quant}, ${VERDICT[x.verdict]}${isRec ? ", recommended" : ""}` });
+      if (x.verdict === "no" || have) input.disabled = true;
+      input.checked = have ? false : sel.get(m.id) === v.id;
+      input.addEventListener("click", () => { choose(m.id, sel.get(m.id) === v.id ? null : v.id); });   // clicking the chosen one again chooses none
+      let hint = null;
+      if (!isRec && recId) {
+        const rs = bytesOf(m.id, recId);
+        hint = size < rs ? "Smaller, faster, less precise" : size > rs ? "Larger, more precise" : null;
+      }
+      const main = h("span", { class: "v-main" },
+        h("span", { class: "v-size", text: F.gb(size) }),
+        isRec ? null : h("span", { class: "v-q", text: v.quant }),
+        h("span", { class: "badge " + x.verdict, text: VERDICT[x.verdict] }),
+        isRec ? h("span", { class: "badge pickmark", text: "Recommended" }) : null,
+        have ? h("span", { class: "badge have", text: "Installed" }) : null,
+        hint ? h("span", { class: "v-hint", text: hint }) : null,
+        isRec ? h("span", { class: "v-short", text: shortReason(x) }) : null);
+      const reason = !isRec && x.reason ? h("span", { class: "v-reason", text: x.reason }) : null;
+      const label = h("label", { class: "variant" + (isRec ? " rec" : "") + (x.verdict === "no" ? " is-no" : "") + (have ? " is-have" : ""), title: x.reason || null }, input, main, reason);
+      rows.push({ mid: m.id, vid: v.id, input });
+      return h("li", null, label);
+    }
+
+    function card(m) {
+      const e = m.evaluation;
+      const recId = recommended(m);
+      const head = h("div", { class: "mcard-head" },
+        h("h3", { class: "mname", text: m.name }),
+        m.uncensored ? h("span", { class: "badge unc", text: "Uncensored" }) : null,
+        m.vision ? h("span", { class: "badge eye", text: "Reads pictures" }) : null,
+        m.custom ? h("span", { class: "badge custom", text: "Custom" }) : null,
+        m.installed_variant ? h("span", { class: "badge have", text: "Installed" }) : null);
+      const picks = h("div", { class: "picks", role: "group", "aria-label": "Quick picks for " + m.name });
+      if (m.custom && !m.installed_variant && opts.onForget) {
+        picks.append(h("button", { class: "btn small danger", type: "button", title: "Remove this model from the list. Nothing is installed yet.", onclick: () => opts.onForget(m) }, "Forget"));
+      }
+      [["best", "Highest quality", e.best_quality], ["fast", "Smallest", e.fastest]].forEach(([kind, label, vid]) => {
+        const b = h("button", { class: "btn small pick", type: "button", "aria-pressed": "false",
+          title: vid ? "Choose the " + label.toLowerCase() + " version that fits this computer" : "No version of this model fits this computer",
+          onclick: () => { if (vid) choose(m.id, sel.get(m.id) === vid ? null : vid); } }, label);
+        if (!vid || m.installed_variant === vid) b.disabled = true;
+        b.dataset.model = m.id; b.dataset.vid = vid || "";
+        pickBtns.push(b); picks.append(b);
+      });
+      const none = h("button", { class: "btn small quiet none", type: "button", title: "Do not install any version of " + m.name, onclick: () => choose(m.id, null) }, "Don't install");
+      picks.append(none);
+      head.append(picks);
+
+      const sorted = m.variants.slice().sort((a, b) => bytesOf(m.id, a.id) - bytesOf(m.id, b.id));
+      const ul = h("ul", { class: "variants" });
+      if (recId) ul.append(radioRow(m, m.variants.find((v) => v.id === recId), recId));
+      else {
+        const why = ((byModel[m.id].ev[(sorted[0] || {}).id]) || {}).reason || "";
+        ul.append(h("li", null, h("div", { class: "variant is-no nofit", title: why || null },
+          h("span", { class: "v-main" }, h("span", { class: "v-size", text: "Won't fit on this computer" })),
+          h("span", { class: "v-reason", text: why || "Too big for this computer" }))));
+      }
+      const rest = sorted.filter((v) => v.id !== recId);
+      let details = null;
+      if (rest.length) {
+        const inner = h("ul", { class: "variants" });
+        rest.forEach((v) => inner.append(radioRow(m, v, recId)));
+        details = h("details", { class: "collapse other" }, h("summary", { text: `Other versions (${rest.length})` }), inner);
+      }
+      cards[m.id] = { details, none };
+      const repo = m.custom ? h("p", { class: "repo-line", text: "huggingface.co/" + ((m.source || {}).repo || "") }) : null;
+      return h("article", { class: "mcard" }, head, h("p", { class: "mdesc", text: m.description || "" }), repo, ul, details);
+    }
+
+    let voiceInput = null;
+    if (data.voice.choice) {
+      const gb = F.gbNum(data.voice.size_bytes || 3 * 1073741824);
+      if (data.voice.installed) {
+        list.append(h("div", { class: "panel" }, h("h2", { text: "Voice input" }), h("p", { class: "caption", text: "Voice input is installed. You can switch it on or off in the chat." })));
+      } else {
+        voiceInput = h("input", { type: "checkbox", id: "voiceOpt" });
+        voiceInput.checked = voice;
+        voiceInput.addEventListener("change", () => { voice = voiceInput.checked; update(); });
+        list.append(h("label", { class: "voice-opt", for: "voiceOpt" }, voiceInput, h("b", { text: "Voice input" }),
+          h("span", { id: "voiceText", text: `Lets you dictate your prompts with the microphone. Adds about ${gb} GB of vocal model. You can turn it off at any time in the chat.` })));
+      }
+    }
+
+    /* ---- selection ---- */
+    function choose(mid, vid) {
+      if (vid) sel.set(mid, vid); else sel.delete(mid);
+      const c = cards[mid];
+      if (vid && c && c.details && vid !== recommended(byModel[mid].m)) c.details.open = true;   // a chosen hidden version must be visible
+      update();
+    }
+    function total() {
+      let t = data.engine.installed || (!sel.size && !voice) ? 0 : data.engine.size_bytes;
+      sel.forEach((vid, mid) => { t += bytesOf(mid, vid); });
+      if (voice && !data.voice.installed) t += data.voice.size_bytes;
+      return t;
+    }
+    /* installed versions that would be deleted by what is ticked */
+    function replaced() {
+      const out = [];
+      sel.forEach((vid, mid) => {
+        const { m } = byModel[mid];
+        if (!m.installed_variant || m.installed_variant === vid) return;
+        const old = m.variants.find((x) => x.id === m.installed_variant);
+        out.push({ name: m.name, quant: old ? old.quant : m.installed_variant, bytes: old ? old.size_bytes + ((old.mmproj || {}).size_bytes || 0) : 0 });
+      });
+      return out;
+    }
+    const replText = (r) => `Replaces ${r.name} ${r.quant}${r.bytes ? " (" + F.gb(r.bytes) + ")" : ""}, which will be deleted.`;
+    const actionBtn = h("button", { class: "btn primary", type: "button" }, opts.actionLabel || "Download selected");
+    const actions = h("div", { class: "tot-actions" });
+    if (opts.back) actions.append(h("button", { class: "btn", type: "button", onclick: opts.back }, "Back"));
+    (opts.extra || []).forEach((b) => actions.append(b));
+    actions.append(actionBtn);
+    const txt = h("div", { class: "tot-text" });
+    const confirmBox = h("div", { class: "tot-confirm" });
+    const meter = h("div", { class: "meter", role: "img" }, h("i"));
+    totals.append(txt, actions, confirmBox);
+    actionBtn.addEventListener("click", () => {
+      if (actionBtn.disabled) return;
+      const rep = replaced();
+      if (!rep.length) { opts.onAction && opts.onAction(selection()); return; }
+      const yes = h("button", { class: "btn small danger", type: "button", onclick: () => { LA.clear(confirmBox); opts.onAction && opts.onAction(selection()); } }, "Yes, replace and download");
+      LA.clear(confirmBox).append(h("div", { class: "confirm", role: "alertdialog", "aria-label": "Confirm replacing installed versions" },
+        h("span", { text: rep.map(replText).join(" ") + " You can download it again later." }),
+        yes, h("button", { class: "btn small", type: "button", onclick: () => { LA.clear(confirmBox); actionBtn.focus(); } }, "Keep it")));
+      yes.focus();
+    });
+
+    function selection() {
+      return { models: [...sel].map(([model_id, variant_id]) => ({ model_id, variant_id })), voice };
+    }
+    function update() {
+      rows.forEach((r) => { r.input.checked = sel.get(r.mid) === r.vid && !r.input.disabled; });
+      pickBtns.forEach((b) => b.setAttribute("aria-pressed", String(!!b.dataset.vid && sel.get(b.dataset.model) === b.dataset.vid)));
+      Object.keys(cards).forEach((mid) => { cards[mid].none.hidden = !sel.has(mid); });
+      if (voiceInput) voiceInput.checked = voice;
+      const t = total(), over = freeBytes && t > freeBytes;
+      const parts = [];
+      if (sel.size) parts.push(`${sel.size} model${sel.size > 1 ? "s" : ""}`);
+      if (voice && !data.voice.installed) parts.push("voice");
+      if (t && !data.engine.installed && (sel.size || voice)) parts.push("engine " + F.gb(data.engine.size_bytes));
+      LA.clear(txt); LA.clear(confirmBox);
+      const left = t ? `Download size: ${F.gb(t)}` + (parts.length ? ` (${parts.join(" + ")})` : "") : "Nothing selected yet.";
+      txt.append(h("span", null, [left, freeBytes ? `free on this drive: ${F.gb(freeBytes)}` : ""].filter(Boolean).join(" · ")));
+      replaced().forEach((r) => txt.append(h("span", { class: "repl", text: replText(r) })));
+      if (t && freeBytes) {
+        meter.className = "meter" + (over ? " over" : "");
+        meter.firstChild.style.width = Math.min(100, (t / freeBytes) * 100).toFixed(1) + "%";
+        meter.setAttribute("aria-label", `${F.gb(t)} of ${F.gb(freeBytes)} free`);
+        txt.append(meter);
+      }
+      if (over) txt.append(h("span", { class: "over", text: `Not enough free space: about ${F.gb(t - freeBytes)} more is needed. Choose "Don't install" on something or pick a smaller version.` }));
+      const nothing = !sel.size && !voice;
+      actionBtn.disabled = nothing || !!over;
+      if (opts.onChange) opts.onChange(selection());
+    }
+    update();
+    return { getSelection: selection, total, reset() { sel.clear(); voice = false; update(); } };
+  }
+
+  /* ---------- job rows (downloads) ---------- */
+  const STALL_AFTER_S = 10;   // no data for this long: say so instead of showing a frozen bar
+  function jobLabel(j, models) {
+    if (j.kind === "engine") return ["AI engine", j.target || ""];
+    if (j.kind === "voice") return ["Voice input", "speech model"];
+    const [mid, vid] = String(j.target || "").split("/");
+    const m = models && models.find((x) => x.id === mid);
+    const v = m && m.variants.find((x) => x.id === vid);
+    return [m ? m.name : mid, v ? v.quant : vid || ""];
+  }
+  function jobRow(j, models, opts) {
+    opts = opts || {};
+    const [name, sub] = jobLabel(j, models);
+    const pct = j.total_bytes ? Math.min(100, (j.done_bytes / j.total_bytes) * 100) : (j.state === "done" ? 100 : 0);
+    const finishing = j.total_bytes && j.done_bytes >= j.total_bytes;
+    const stalled = j.state === "running" && !finishing && (j.idle_s || 0) >= STALL_AFTER_S;
+    const word = stalled ? "Waiting for the server"
+      : ({ queued: "Waiting", running: "Downloading", done: "Done", error: "Failed", cancelled: "Cancelled" }[j.state] || j.state);
+    const bits = [];
+    if (j.state === "running") {
+      if (j.file && j.kind === "engine" && !j.total_bytes) bits.push(j.file);
+      if (j.total_bytes) bits.push(`${F.gb(j.done_bytes)} of ${F.gb(j.total_bytes)}`);
+      if (stalled) bits.push("The download server is slow to answer. This is common with big files: it carries on by itself and nothing is lost. You do not need to do anything.");
+      else {
+        if (j.speed_bps) bits.push(F.speed(j.speed_bps));
+        if (j.speed_bps && j.total_bytes) bits.push(F.eta((j.total_bytes - j.done_bytes) / j.speed_bps));
+      }
+      if (finishing) bits.push("Finishing up");
+    } else if (j.state === "queued") bits.push("Starts when the download before it has finished.");
+    else if (j.state === "done" && j.total_bytes) bits.push(F.gb(j.total_bytes));
+    else if (j.state === "cancelled") bits.push("You cancelled this download. If you choose it again, it starts again from the beginning.");
+    const meta = h("div", { class: "job-meta" }, bits.join(" · "));
+    if (j.state === "error") meta.append(h("span", { class: "bad", text: String(j.error || "").trim() || "The download failed." }),
+      h("span", { class: "tech", text: "It stopped before the end. When you try again, it resumes where it stopped." }));
+    const cancel = (j.state === "running" || j.state === "queued") && opts.onCancel
+      ? h("button", { class: "btn small danger", type: "button", onclick: () => opts.onCancel(j) }, "Cancel") : null;
+    const bar = h("div", { class: "track", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(Math.round(pct)), "aria-label": name + " download" }, h("i", { style: { width: pct.toFixed(1) + "%" } }));
+    return h("div", { class: "job st-" + j.state + (stalled ? " stalled" : "") },
+      h("div", { class: "job-name" }, name, sub ? h("small", { text: sub }) : null, h("span", { class: "state-word", text: word })),
+      cancel || h("span"), bar, meta);
+  }
+
+  /* ---------- tune (optimise) panel for one model ---------- */
+  function tunePanel(model, job, final) {
+    const live = job && job.state === "running" && job.model_id === model.model_id;
+    const ended = job && job.model_id === model.model_id && (job.state === "error" || job.state === "cancelled") ? job.state : null;
+    const box = h("div", { class: "tune" + (live ? " live" : "") + (ended === "error" ? " st-error" : "") });
+    const head = h("div", { class: "tune-head" }, h("span", { class: "job-name" }, model.name,
+      h("span", { class: "state-word", text: live ? "Optimising" : model.tuned ? "Optimised" : ended === "error" ? "Failed" : ended === "cancelled" ? "Stopped" : "Waiting" })));
+    box.append(head);
+    if (live) {
+      box.append(h("p", { class: "tune-msg", text: job.message || "Working…" }));
+      const pct = job.steps_total ? Math.min(100, (job.step / job.steps_total) * 100) : 0;
+      box.append(h("div", { class: "track", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(Math.round(pct)), "aria-label": "Optimising " + model.name }, h("i", { style: { width: pct.toFixed(1) + "%" } })));
+      head.append(h("span", { class: "note", text: job.steps_total ? `Step ${Math.min(job.step + 1, job.steps_total)} of ${job.steps_total}` : "" }));
+    }
+    const trials = ((live ? job.trials : (final && final.trials)) || [])
+      .filter((t) => !t.model_id || t.model_id === model.model_id);   // one job walks through several models
+    if (trials.length) box.append(trialTable(trials));
+    if (!live && model.tuned) box.append(h("p", { class: "tune-result", title: resultTitle(model.ctx), text: resultText(model.ctx, model.gen_tps) }));
+    return box;
+  }
+  function resultText(ctx, tps) {
+    return F.pagesText(ctx) + (tps ? " · " + F.speedText(tps) : "");
+  }
+  const resultTitle = (ctx) => F.ctxTitle(ctx);
+  function trialTable(trials) {
+    const body = h("tbody");
+    trials.forEach((t) => body.append(h("tr", null,
+      h("td", { text: t.label || "Setting" }),
+      h("td", { class: "num", text: t.gen_tps ? Math.round(t.gen_tps) + " tokens/s" : "-" }),
+      h("td", { class: t.ok ? "okc" : "badc", text: t.ok ? "Works" : (t.note || "Did not work") }))));
+    const table = h("table", { class: "trials" }, 
+      h("thead", null, h("tr", null, h("th", { text: "Setting tried" }), h("th", { class: "num", text: "Speed" }), h("th", { text: "Result" }))), body);
+    const wrap = h("div", { class: "trials-wrap" }, table);
+    setTimeout(() => { wrap.scrollTop = wrap.scrollHeight; }, 0);
+    return wrap;
+  }
+
+  LA.Catalog = { mount, jobRow, tunePanel, resultText, resultTitle };
+})();

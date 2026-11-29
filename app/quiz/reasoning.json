@@ -1,0 +1,103 @@
+{
+  "id": "reasoning",
+  "title": "Reasoning",
+  "instructions": "Solve the problem below. You may think it through step by step, but end your reply with one last line in exactly this form:\nANSWER: <number>\nWrite only the number on that line, without units.",
+  "questions": [
+    {
+      "id": "r1",
+      "label": "Speed in metres per minute",
+      "prompt": "A car drives at a steady 90 km/h. How many metres does it travel in one minute?",
+      "answer": 1500
+    },
+    {
+      "id": "r2",
+      "label": "Current through a resistor",
+      "prompt": "A 12 V battery is connected across a single 480 ohm resistor. What current flows, in milliamperes (mA)?",
+      "answer": 25
+    },
+    {
+      "id": "r5",
+      "label": "Price up, then down",
+      "prompt": "A coat costs 80. Its price is raised by 20%, and later the new price is lowered by 25%. What is the final price?",
+      "answer": 72
+    },
+    {
+      "id": "r7",
+      "label": "Four ages",
+      "prompt": "Four friends are 21, 24, 27 and 30 years old, each a different age. Anna is older than Ben. Carl is younger than Ben. Dana is older than Anna. How old is Ben?",
+      "answer": 24
+    },
+    {
+      "id": "r17",
+      "label": "Sensor battery in days",
+      "prompt": "A sensor node has a 1200 mAh battery, of which only 80% can be used. It repeats the same 15-minute cycle: it transmits for 4 seconds at 120 mA, takes a measurement for 26 seconds at 15 mA, and sleeps for the rest of the cycle at 0.05 mA. How many days does the usable charge last? Round to one decimal place.",
+      "answer": 39.4
+    },
+    {
+      "id": "r18",
+      "label": "Three machines, one order",
+      "prompt": "Three machines work on the same order. Alone, machine A would finish it in 12 hours, machine B in 15 hours and machine C in 20 hours. All three start together. After 2 hours C breaks down; A and B carry on together for 3 more hours, then A is moved to other work and B finishes the order alone. How many hours after the start is the order finished? Give the answer in hours as a decimal number.",
+      "answer": 7.25
+    },
+    {
+      "id": "r19",
+      "label": "Battery through an ADC",
+      "prompt": "A battery is measured through a voltage divider: 39 kilohms from the battery to the measuring point and 10 kilohms from the measuring point to ground. A 12-bit ADC with a 3.3 V reference reads the measuring point; take volts = reading x 3.3 / 4096. The ADC reads 3100. What is the battery voltage, in volts, rounded to two decimal places? Ignore any current drawn by the ADC.",
+      "answer": 12.24
+    },
+    {
+      "id": "r20",
+      "label": "Three different colours",
+      "prompt": "A bag holds 5 red, 4 blue and 3 green marbles. Three marbles are drawn at random, one after another, without putting any back. What is the probability, in percent, that the three marbles are all different colours? Give one decimal place.",
+      "answer": 27.3
+    },
+    {
+      "id": "r21",
+      "label": "Current in a network",
+      "prompt": "Between points X and Y, a 6 ohm resistor R1 is in series with a group. In the group, a 12 ohm resistor R2 is in parallel with a branch; the branch is an 8 ohm resistor R3 in series with two resistors in parallel, R4 = 24 ohms and R5 = 12 ohms. A 24 V supply is connected between X and Y. What current flows through R5, in milliamperes? Give one decimal place.",
+      "answer": 533.3
+    },
+    {
+      "id": "r22",
+      "label": "Register bit steps",
+      "prompt": "A 16-bit register holds 0x3C5A. Bits are numbered 0 (least significant) to 15. Apply these steps in order: (1) clear bits 4 to 7; (2) set bits 1 and 15; (3) rotate the 16-bit value right by 4 places, so the bits that leave on the right come back on the left; (4) XOR it with 0x0FF0; (5) shift it right by 2 places, filling with zeros. What is the final value, written as an ordinary decimal number?",
+      "answer": 10508
+    },
+    {
+      "id": "r23",
+      "label": "Inner circle and midpoint",
+      "prompt": "A right triangle has legs of 9 cm and 12 cm. Let I be the centre of the largest circle that fits inside the triangle, and M the midpoint of the longest side. What is the square of the distance from I to M, in square centimetres?",
+      "answer": 11.25
+    },
+    {
+      "id": "r24",
+      "label": "Multiples, three sets",
+      "prompt": "How many whole numbers from 1 to 2000 are divisible by at least one of 6, 10 and 15, but are not divisible by 4?",
+      "answer": 301
+    },
+    {
+      "id": "r25",
+      "label": "Three dice, prime total",
+      "prompt": "Three ordinary six-sided dice are rolled. What is the probability, in percent, that the total of the three numbers is a prime number? Give one decimal place.",
+      "answer": 33.8
+    },
+    {
+      "id": "r26",
+      "label": "Numbers leaving a line",
+      "prompt": "The numbers 1 to 10 stand in a line, in order, with 1 at the front. Repeat the following until only one number is left: move the number at the front to the back of the line, then remove the number that is now at the front. The first number removed is worth its value times 1, the second number removed its value times 2, the third its value times 3, and so on. What is the total worth of all the removed numbers?",
+      "answer": 266
+    },
+    {
+      "id": "r27",
+      "label": "Truth-tellers and liars",
+      "prompt": "Six people, A, B, C, D, E and F, each either always tell the truth or always lie. They say:\nA: 'B and C are both liars.'\nB: 'Exactly three of us six tell the truth.'\nC: 'D and E are the same kind: both truthful or both liars.'\nD: 'A is a liar, or F tells the truth, or both.'\nE: 'Exactly one of A, B and C tells the truth.'\nF: 'The number of liars among us six is even.'\nGive A the number 1, B 2, C 3, D 4, E 5 and F 6. What is the product of the numbers of the people who tell the truth?",
+      "answer": 360
+    },
+    {
+      "id": "r28",
+      "label": "Tasks sharing a processor",
+      "prompt": "A small controller has one processor and runs three tasks by fixed priority. Whenever a higher-priority task has work waiting, it runs at once and interrupts any lower-priority task, which later continues where it stopped; switching takes no time. Task H (highest priority) becomes ready at time 0 and again every 350 microseconds, and each time needs 90 microseconds of processor time. Task M (middle priority) becomes ready at time 0 and again every 500 microseconds, and each time needs 140 microseconds. Task L (lowest priority) becomes ready once, at time 0, and needs 330 microseconds in total. At what time, in microseconds after 0, does task L finish?",
+      "answer": 880
+    }
+  ]
+}

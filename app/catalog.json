@@ -1,0 +1,2141 @@
+{
+  "version": 1,
+  "engine": {
+    "tag": "b12681",
+    "assets": {
+      "cuda": [
+        {
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12681/llama-b12681-bin-win-cuda-13.5-x64.zip",
+          "size_bytes": 225953336
+        },
+        {
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12681/cudart-llama-bin-win-cuda-13.5-x64.zip",
+          "size_bytes": 426314199
+        }
+      ],
+      "vulkan": [
+        {
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12681/llama-b12681-bin-win-vulkan-x64.zip",
+          "size_bytes": 39066356
+        }
+      ],
+      "cpu": [
+        {
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12681/llama-b12681-bin-win-cpu-x64.zip",
+          "size_bytes": 25216175
+        }
+      ],
+      "metal": [
+        {
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12681/llama-b12681-bin-macos-arm64.tar.gz",
+          "size_bytes": 16820137
+        }
+      ]
+    }
+  },
+  "voice": [
+    {
+      "id": "whisper-large-v3",
+      "label": "Best accuracy",
+      "repo": "Systran/faster-whisper-large-v3",
+      "files": [
+        {
+          "name": "model.bin",
+          "size_bytes": 3087284237
+        },
+        {
+          "name": "config.json",
+          "size_bytes": 2394
+        },
+        {
+          "name": "tokenizer.json",
+          "size_bytes": 2480617
+        },
+        {
+          "name": "vocabulary.json",
+          "size_bytes": 1068114
+        },
+        {
+          "name": "preprocessor_config.json",
+          "size_bytes": 340
+        }
+      ],
+      "size_bytes": 3090835702,
+      "min_ram_mb": 12000
+    },
+    {
+      "id": "whisper-medium",
+      "label": "Balanced",
+      "repo": "Systran/faster-whisper-medium",
+      "files": [
+        {
+          "name": "model.bin",
+          "size_bytes": 1527906378
+        },
+        {
+          "name": "config.json",
+          "size_bytes": 2257
+        },
+        {
+          "name": "tokenizer.json",
+          "size_bytes": 2203239
+        },
+        {
+          "name": "vocabulary.txt",
+          "size_bytes": 459861
+        }
+      ],
+      "size_bytes": 1530571735,
+      "min_ram_mb": 8000
+    },
+    {
+      "id": "whisper-small",
+      "label": "Light and quick",
+      "repo": "Systran/faster-whisper-small",
+      "files": [
+        {
+          "name": "model.bin",
+          "size_bytes": 483546902
+        },
+        {
+          "name": "config.json",
+          "size_bytes": 2370
+        },
+        {
+          "name": "tokenizer.json",
+          "size_bytes": 2203239
+        },
+        {
+          "name": "vocabulary.txt",
+          "size_bytes": 459861
+        }
+      ],
+      "size_bytes": 486212372,
+      "min_ram_mb": 4000
+    }
+  ],
+  "models": [
+    {
+      "id": "qwen3-coder-next",
+      "name": "Qwen3-Coder-Next",
+      "alias": "qwen3-coder-next",
+      "roles": [
+        "coder"
+      ],
+      "uncensored": false,
+      "vision": false,
+      "thinking": false,
+      "arch": "moe",
+      "description": "A very large coding model that writes, fixes and explains programs; needs a lot of memory.",
+      "variants": [
+        {
+          "id": "iq1_m",
+          "quant": "UD-IQ1_M",
+          "quality_rank": 1,
+          "repo": "unsloth/Qwen3-Coder-Next-GGUF",
+          "file": "Qwen3-Coder-Next-UD-IQ1_M.gguf",
+          "size_bytes": 21701693440,
+          "mmproj": null
+        },
+        {
+          "id": "iq2_xxs",
+          "quant": "UD-IQ2_XXS",
+          "quality_rank": 2,
+          "repo": "unsloth/Qwen3-Coder-Next-GGUF",
+          "file": "Qwen3-Coder-Next-UD-IQ2_XXS.gguf",
+          "size_bytes": 23312490496,
+          "mmproj": null
+        },
+        {
+          "id": "iq3_s",
+          "quant": "UD-IQ3_S",
+          "quality_rank": 3,
+          "repo": "unsloth/Qwen3-Coder-Next-GGUF",
+          "file": "Qwen3-Coder-Next-UD-IQ3_S.gguf",
+          "size_bytes": 29690687488,
+          "mmproj": null
+        },
+        {
+          "id": "q3_k_xl",
+          "quant": "UD-Q3_K_XL",
+          "quality_rank": 4,
+          "repo": "unsloth/Qwen3-Coder-Next-GGUF",
+          "file": "Qwen3-Coder-Next-UD-Q3_K_XL.gguf",
+          "size_bytes": 36282685440,
+          "mmproj": null
+        },
+        {
+          "id": "iq4_xs",
+          "quant": "UD-IQ4_XS",
+          "quality_rank": 5,
+          "repo": "unsloth/Qwen3-Coder-Next-GGUF",
+          "file": "Qwen3-Coder-Next-UD-IQ4_XS.gguf",
+          "size_bytes": 38429272064,
+          "mmproj": null
+        }
+      ],
+      "recipe": {
+        "base_args": [
+          "-fa",
+          "on",
+          "--jinja",
+          "-ctk",
+          "q8_0",
+          "-ctv",
+          "q8_0"
+        ],
+        "optional_args": [
+          {
+            "args": [
+              "--load-mode",
+              "none"
+            ],
+            "probe": "--load-mode"
+          },
+          {
+            "args": [
+              "--fit",
+              "on"
+            ],
+            "probe": "--fit"
+          },
+          {
+            "args": [
+              "--moe-cache-mib",
+              "2048"
+            ],
+            "probe": "--moe-cache-mib",
+            "tune": true
+          },
+          {
+            "args": [
+              "--cache-ram",
+              "2048"
+            ],
+            "probe": "--cache-ram"
+          }
+        ],
+        "sampling": [
+          "--temp",
+          "1.0",
+          "--top-p",
+          "0.95",
+          "--top-k",
+          "40"
+        ],
+        "ctx_candidates": [
+          8192,
+          16384,
+          32768,
+          65536,
+          131072
+        ],
+        "min_ctx": 8192,
+        "kv_mb_per_1k_ctx": 14
+      }
+    },
+    {
+      "id": "qwen38-27b",
+      "name": "Qwen3.8-27B",
+      "alias": "qwen3.8-27b",
+      "roles": [
+        "reason"
+      ],
+      "uncensored": false,
+      "vision": false,
+      "thinking": true,
+      "arch": "dense",
+      "description": "Careful step-by-step thinker for maths, electronics, programming logic and hard questions.",
+      "variants": [
+        {
+          "id": "iq2_xxs",
+          "quant": "UD-IQ2_XXS",
+          "quality_rank": 1,
+          "repo": "unsloth/Qwen3.8-27B-GGUF",
+          "file": "Qwen3.8-27B-UD-IQ2_XXS.gguf",
+          "size_bytes": 7206043648,
+          "mmproj": null
+        },
+        {
+          "id": "iq3_xxs",
+          "quant": "UD-IQ3_XXS",
+          "quality_rank": 2,
+          "repo": "unsloth/Qwen3.8-27B-GGUF",
+          "file": "Qwen3.8-27B-UD-IQ3_XXS.gguf",
+          "size_bytes": 10934860704,
+          "mmproj": null
+        },
+        {
+          "id": "iq4_xs",
+          "quant": "UD-IQ4_XS",
+          "quality_rank": 3,
+          "repo": "unsloth/Qwen3.8-27B-GGUF",
+          "file": "Qwen3.8-27B-UD-IQ4_XS.gguf",
+          "size_bytes": 14352911264,
+          "mmproj": null
+        },
+        {
+          "id": "q5_k_m",
+          "quant": "UD-Q5_K_M",
+          "quality_rank": 4,
+          "repo": "unsloth/Qwen3.8-27B-GGUF",
+          "file": "Qwen3.8-27B-UD-Q5_K_M.gguf",
+          "size_bytes": 19870878624,
+          "mmproj": null
+        },
+        {
+          "id": "q6_k",
+          "quant": "UD-Q6_K",
+          "quality_rank": 5,
+          "repo": "unsloth/Qwen3.8-27B-GGUF",
+          "file": "Qwen3.8-27B-UD-Q6_K.gguf",
+          "size_bytes": 21980441504,
+          "mmproj": null
+        }
+      ],
+      "recipe": {
+        "base_args": [
+          "-np",
+          "1",
+          "-fa",
+          "on",
+          "--jinja",
+          "-ctk",
+          "q8_0",
+          "-ctv",
+          "q8_0"
+        ],
+        "optional_args": [
+          {
+            "args": [
+              "--load-mode",
+              "none"
+            ],
+            "probe": "--load-mode"
+          },
+          {
+            "args": [
+              "--fit",
+              "on"
+            ],
+            "probe": "--fit"
+          },
+          {
+            "args": [
+              "--fit-target",
+              "128"
+            ],
+            "probe": "--fit-target"
+          },
+          {
+            "args": [
+              "--spec-type",
+              "draft-mtp",
+              "-ctkd",
+              "q8_0",
+              "-ctvd",
+              "q8_0"
+            ],
+            "probe": "--spec-type",
+            "tune": true
+          },
+          {
+            "args": [
+              "--reasoning",
+              "on"
+            ],
+            "probe": "--reasoning"
+          },
+          {
+            "args": [
+              "--reasoning-effort",
+              "low"
+            ],
+            "probe": "--reasoning-effort"
+          },
+          {
+            "args": [
+              "--no-reasoning-preserve"
+            ],
+            "probe": "--no-reasoning-preserve"
+          }
+        ],
+        "sampling": [
+          "--temp",
+          "1.0",
+          "--top-p",
+          "0.95",
+          "--top-k",
+          "20",
+          "--min-p",
+          "0"
+        ],
+        "ctx_candidates": [
+          8192,
+          16384,
+          24576,
+          32768,
+          49152,
+          65536
+        ],
+        "min_ctx": 8192,
+        "kv_mb_per_1k_ctx": 40
+      }
+    },
+    {
+      "id": "qwen38-27b-uncensored",
+      "name": "Qwen3.8-27B Uncensored",
+      "alias": "qwen3.8-27b-uncensored",
+      "roles": [
+        "reason"
+      ],
+      "uncensored": true,
+      "vision": false,
+      "thinking": true,
+      "arch": "dense",
+      "description": "The same careful thinker as Qwen3.8-27B, but it answers without refusing requests.",
+      "variants": [
+        {
+          "id": "iq2_m",
+          "quant": "IQ2_M",
+          "quality_rank": 1,
+          "repo": "HauhauCS/Qwen3.8-27B-Uncensored-HauhauCS-Aggressive-MTP-GGUF",
+          "file": "Qwen3.8-27B-Uncensored-HauhauCS-Aggressive-IQ2_M.gguf",
+          "size_bytes": 10319906944,
+          "mmproj": null
+        },
+        {
+          "id": "iq3_m",
+          "quant": "IQ3_M",
+          "quality_rank": 2,
+          "repo": "HauhauCS/Qwen3.8-27B-Uncensored-HauhauCS-Aggressive-MTP-GGUF",
+          "file": "Qwen3.8-27B-Uncensored-HauhauCS-Aggressive-IQ3_M.gguf",
+          "size_bytes": 12789303424,
+          "mmproj": null
+        },
+        {
+          "id": "q3_k_p",
+          "quant": "Q3_K_P",
+          "quality_rank": 3,
+          "repo": "HauhauCS/Qwen3.8-27B-Uncensored-HauhauCS-Aggressive-MTP-GGUF",
+          "file": "Qwen3.8-27B-Uncensored-HauhauCS-Aggressive-Q3_K_P.gguf",
+          "size_bytes": 13441058944,
+          "mmproj": null
+        },
+        {
+          "id": "iq4_xs",
+          "quant": "IQ4_XS",
+          "quality_rank": 4,
+          "repo": "HauhauCS/Qwen3.8-27B-Uncensored-HauhauCS-Aggressive-MTP-GGUF",
+          "file": "Qwen3.8-27B-Uncensored-HauhauCS-Aggressive-IQ4_XS.gguf",
+          "size_bytes": 15705860224,
+          "mmproj": null
+        },
+        {
+          "id": "q5_k_p",
+          "quant": "Q5_K_P",
+          "quality_rank": 5,
+          "repo": "HauhauCS/Qwen3.8-27B-Uncensored-HauhauCS-Aggressive-MTP-GGUF",
+          "file": "Qwen3.8-27B-Uncensored-HauhauCS-Aggressive-Q5_K_P.gguf",
+          "size_bytes": 20218177664,
+          "mmproj": null
+        }
+      ],
+      "recipe": {
+        "base_args": [
+          "-np",
+          "1",
+          "-fa",
+          "on",
+          "--jinja",
+          "-ctk",
+          "q8_0",
+          "-ctv",
+          "q8_0"
+        ],
+        "optional_args": [
+          {
+            "args": [
+              "--load-mode",
+              "none"
+            ],
+            "probe": "--load-mode"
+          },
+          {
+            "args": [
+              "--fit",
+              "on"
+            ],
+            "probe": "--fit"
+          },
+          {
+            "args": [
+              "--fit-target",
+              "128"
+            ],
+            "probe": "--fit-target"
+          },
+          {
+            "args": [
+              "--spec-type",
+              "draft-mtp",
+              "-ctkd",
+              "q8_0",
+              "-ctvd",
+              "q8_0"
+            ],
+            "probe": "--spec-type",
+            "tune": true
+          },
+          {
+            "args": [
+              "--reasoning",
+              "on"
+            ],
+            "probe": "--reasoning"
+          },
+          {
+            "args": [
+              "--reasoning-effort",
+              "low"
+            ],
+            "probe": "--reasoning-effort"
+          },
+          {
+            "args": [
+              "--no-reasoning-preserve"
+            ],
+            "probe": "--no-reasoning-preserve"
+          }
+        ],
+        "sampling": [
+          "--temp",
+          "1.0",
+          "--top-p",
+          "0.95",
+          "--top-k",
+          "20",
+          "--min-p",
+          "0"
+        ],
+        "ctx_candidates": [
+          8192,
+          16384,
+          24576,
+          32768,
+          49152,
+          65536
+        ],
+        "min_ctx": 8192,
+        "kv_mb_per_1k_ctx": 40
+      }
+    },
+    {
+      "id": "qwen36-35b",
+      "name": "Qwen3.6-35B",
+      "alias": "qwen3.6-35b",
+      "roles": [
+        "chat"
+      ],
+      "uncensored": false,
+      "vision": true,
+      "thinking": true,
+      "arch": "moe",
+      "description": "Fast everyday assistant that thinks before answering and can look at pictures.",
+      "variants": [
+        {
+          "id": "iq2_m",
+          "quant": "UD-IQ2_M",
+          "quality_rank": 1,
+          "repo": "unsloth/Qwen3.6-35B-A3B-GGUF",
+          "file": "Qwen3.6-35B-A3B-UD-IQ2_M.gguf",
+          "size_bytes": 11522702304,
+          "mmproj": {
+            "repo": "unsloth/Qwen3.6-35B-A3B-GGUF",
+            "file": "mmproj-F16.gguf",
+            "size_bytes": 899283680
+          }
+        },
+        {
+          "id": "iq3_s",
+          "quant": "UD-IQ3_S",
+          "quality_rank": 2,
+          "repo": "unsloth/Qwen3.6-35B-A3B-GGUF",
+          "file": "Qwen3.6-35B-A3B-UD-IQ3_S.gguf",
+          "size_bytes": 13676723168,
+          "mmproj": {
+            "repo": "unsloth/Qwen3.6-35B-A3B-GGUF",
+            "file": "mmproj-F16.gguf",
+            "size_bytes": 899283680
+          }
+        },
+        {
+          "id": "q3_k_xl",
+          "quant": "UD-Q3_K_XL",
+          "quality_rank": 3,
+          "repo": "unsloth/Qwen3.6-35B-A3B-GGUF",
+          "file": "Qwen3.6-35B-A3B-UD-Q3_K_XL.gguf",
+          "size_bytes": 16845511648,
+          "mmproj": {
+            "repo": "unsloth/Qwen3.6-35B-A3B-GGUF",
+            "file": "mmproj-F16.gguf",
+            "size_bytes": 899283680
+          }
+        },
+        {
+          "id": "q4_k_m",
+          "quant": "UD-Q4_K_M",
+          "quality_rank": 4,
+          "repo": "unsloth/Qwen3.6-35B-A3B-GGUF",
+          "file": "Qwen3.6-35B-A3B-UD-Q4_K_M.gguf",
+          "size_bytes": 22134528992,
+          "mmproj": {
+            "repo": "unsloth/Qwen3.6-35B-A3B-GGUF",
+            "file": "mmproj-F16.gguf",
+            "size_bytes": 899283680
+          }
+        },
+        {
+          "id": "q5_k_m",
+          "quant": "UD-Q5_K_M",
+          "quality_rank": 5,
+          "repo": "unsloth/Qwen3.6-35B-A3B-GGUF",
+          "file": "Qwen3.6-35B-A3B-UD-Q5_K_M.gguf",
+          "size_bytes": 26456194016,
+          "mmproj": {
+            "repo": "unsloth/Qwen3.6-35B-A3B-GGUF",
+            "file": "mmproj-F16.gguf",
+            "size_bytes": 899283680
+          }
+        },
+        {
+          "id": "q6_k",
+          "quant": "UD-Q6_K",
+          "quality_rank": 6,
+          "repo": "unsloth/Qwen3.6-35B-A3B-GGUF",
+          "file": "Qwen3.6-35B-A3B-UD-Q6_K.gguf",
+          "size_bytes": 29308320736,
+          "mmproj": {
+            "repo": "unsloth/Qwen3.6-35B-A3B-GGUF",
+            "file": "mmproj-F16.gguf",
+            "size_bytes": 899283680
+          }
+        }
+      ],
+      "recipe": {
+        "base_args": [
+          "-fa",
+          "on",
+          "--jinja",
+          "-ctk",
+          "q8_0",
+          "-ctv",
+          "q8_0"
+        ],
+        "optional_args": [
+          {
+            "args": [
+              "--load-mode",
+              "none"
+            ],
+            "probe": "--load-mode"
+          },
+          {
+            "args": [
+              "--fit",
+              "on"
+            ],
+            "probe": "--fit"
+          },
+          {
+            "args": [
+              "--moe-cache-mib",
+              "2048"
+            ],
+            "probe": "--moe-cache-mib",
+            "tune": true
+          },
+          {
+            "args": [
+              "--cache-ram",
+              "2048"
+            ],
+            "probe": "--cache-ram"
+          },
+          {
+            "args": [
+              "--reasoning",
+              "on"
+            ],
+            "probe": "--reasoning"
+          }
+        ],
+        "sampling": [
+          "--temp",
+          "1.0",
+          "--top-p",
+          "0.95",
+          "--top-k",
+          "20",
+          "--min-p",
+          "0",
+          "--presence-penalty",
+          "1.5"
+        ],
+        "ctx_candidates": [
+          8192,
+          16384,
+          32768,
+          65536,
+          131072
+        ],
+        "min_ctx": 8192,
+        "kv_mb_per_1k_ctx": 12
+      }
+    },
+    {
+      "id": "qwen36-35b-uncensored",
+      "name": "Qwen3.6-35B Uncensored",
+      "alias": "qwen3.6-35b-uncensored",
+      "roles": [
+        "chat"
+      ],
+      "uncensored": true,
+      "vision": true,
+      "thinking": true,
+      "arch": "moe",
+      "description": "Fast everyday assistant that looks at pictures and answers without refusing requests.",
+      "variants": [
+        {
+          "id": "iq2_m",
+          "quant": "IQ2_M",
+          "quality_rank": 1,
+          "repo": "HauhauCS/Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive",
+          "file": "Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive-IQ2_M.gguf",
+          "size_bytes": 11659235456,
+          "mmproj": {
+            "repo": "HauhauCS/Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive",
+            "file": "mmproj-Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive-f16.gguf",
+            "size_bytes": 899283072
+          }
+        },
+        {
+          "id": "iq3_m",
+          "quant": "IQ3_M",
+          "quality_rank": 2,
+          "repo": "HauhauCS/Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive",
+          "file": "Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive-IQ3_M.gguf",
+          "size_bytes": 15440519296,
+          "mmproj": {
+            "repo": "HauhauCS/Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive",
+            "file": "mmproj-Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive-f16.gguf",
+            "size_bytes": 899283072
+          }
+        },
+        {
+          "id": "q3_k_p",
+          "quant": "Q3_K_P",
+          "quality_rank": 3,
+          "repo": "HauhauCS/Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive",
+          "file": "Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive-Q3_K_P.gguf",
+          "size_bytes": 19023337600,
+          "mmproj": {
+            "repo": "HauhauCS/Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive",
+            "file": "mmproj-Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive-f16.gguf",
+            "size_bytes": 899283072
+          }
+        },
+        {
+          "id": "q4_k_m",
+          "quant": "Q4_K_M",
+          "quality_rank": 4,
+          "repo": "HauhauCS/Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive",
+          "file": "Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf",
+          "size_bytes": 21166758016,
+          "mmproj": {
+            "repo": "HauhauCS/Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive",
+            "file": "mmproj-Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive-f16.gguf",
+            "size_bytes": 899283072
+          }
+        },
+        {
+          "id": "q5_k_p",
+          "quant": "Q5_K_P",
+          "quality_rank": 5,
+          "repo": "HauhauCS/Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive",
+          "file": "Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive-Q5_K_P.gguf",
+          "size_bytes": 28027394176,
+          "mmproj": {
+            "repo": "HauhauCS/Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive",
+            "file": "mmproj-Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive-f16.gguf",
+            "size_bytes": 899283072
+          }
+        }
+      ],
+      "recipe": {
+        "base_args": [
+          "-fa",
+          "on",
+          "--jinja",
+          "-ctk",
+          "q8_0",
+          "-ctv",
+          "q8_0"
+        ],
+        "optional_args": [
+          {
+            "args": [
+              "--load-mode",
+              "none"
+            ],
+            "probe": "--load-mode"
+          },
+          {
+            "args": [
+              "--fit",
+              "on"
+            ],
+            "probe": "--fit"
+          },
+          {
+            "args": [
+              "--moe-cache-mib",
+              "2048"
+            ],
+            "probe": "--moe-cache-mib",
+            "tune": true
+          },
+          {
+            "args": [
+              "--cache-ram",
+              "2048"
+            ],
+            "probe": "--cache-ram"
+          },
+          {
+            "args": [
+              "--reasoning",
+              "on"
+            ],
+            "probe": "--reasoning"
+          }
+        ],
+        "sampling": [
+          "--temp",
+          "1.0",
+          "--top-p",
+          "0.95",
+          "--top-k",
+          "20",
+          "--min-p",
+          "0",
+          "--presence-penalty",
+          "1.5"
+        ],
+        "ctx_candidates": [
+          8192,
+          16384,
+          32768,
+          65536,
+          131072
+        ],
+        "min_ctx": 8192,
+        "kv_mb_per_1k_ctx": 12
+      }
+    },
+    {
+      "id": "inkling-2-mini",
+      "name": "Inkling-2-Mini Uncensored",
+      "alias": "inkling-2-mini",
+      "roles": [
+        "vision",
+        "chat"
+      ],
+      "uncensored": true,
+      "vision": true,
+      "thinking": true,
+      "arch": "moe",
+      "description": "Reads schematics, datasheet screenshots and photos of boards, and answers without refusing requests.",
+      "variants": [
+        {
+          "id": "iq2_m",
+          "quant": "IQ2_M",
+          "quality_rank": 1,
+          "repo": "AtomicChat/Inkling-2-Mini-Uncensored-GGUF",
+          "file": "Inkling-2-Mini-Uncensored-AD-IQ2_M.gguf",
+          "size_bytes": 8665091680,
+          "mmproj": {
+            "repo": "AtomicChat/Inkling-2-Mini-Uncensored-GGUF",
+            "file": "mmproj-Inkling-2-Mini-Uncensored-F16.gguf",
+            "size_bytes": 639348448
+          }
+        },
+        {
+          "id": "iq3_s",
+          "quant": "IQ3_S",
+          "quality_rank": 2,
+          "repo": "AtomicChat/Inkling-2-Mini-Uncensored-GGUF",
+          "file": "Inkling-2-Mini-Uncensored-AD-IQ3_S.gguf",
+          "size_bytes": 13340510176,
+          "mmproj": {
+            "repo": "AtomicChat/Inkling-2-Mini-Uncensored-GGUF",
+            "file": "mmproj-Inkling-2-Mini-Uncensored-F16.gguf",
+            "size_bytes": 639348448
+          }
+        },
+        {
+          "id": "iq4_xs",
+          "quant": "IQ4_XS",
+          "quality_rank": 3,
+          "repo": "AtomicChat/Inkling-2-Mini-Uncensored-GGUF",
+          "file": "Inkling-2-Mini-Uncensored-AD-IQ4_XS.gguf",
+          "size_bytes": 15079901152,
+          "mmproj": {
+            "repo": "AtomicChat/Inkling-2-Mini-Uncensored-GGUF",
+            "file": "mmproj-Inkling-2-Mini-Uncensored-F16.gguf",
+            "size_bytes": 639348448
+          }
+        },
+        {
+          "id": "q4_k",
+          "quant": "Q4_K",
+          "quality_rank": 4,
+          "repo": "AtomicChat/Inkling-2-Mini-Uncensored-GGUF",
+          "file": "Inkling-2-Mini-Uncensored-AD-Q4_K.gguf",
+          "size_bytes": 16525559776,
+          "mmproj": {
+            "repo": "AtomicChat/Inkling-2-Mini-Uncensored-GGUF",
+            "file": "mmproj-Inkling-2-Mini-Uncensored-F16.gguf",
+            "size_bytes": 639348448
+          }
+        },
+        {
+          "id": "q5_k",
+          "quant": "Q5_K",
+          "quality_rank": 5,
+          "repo": "AtomicChat/Inkling-2-Mini-Uncensored-GGUF",
+          "file": "Inkling-2-Mini-Uncensored-AD-Q5_K.gguf",
+          "size_bytes": 19156764640,
+          "mmproj": {
+            "repo": "AtomicChat/Inkling-2-Mini-Uncensored-GGUF",
+            "file": "mmproj-Inkling-2-Mini-Uncensored-F16.gguf",
+            "size_bytes": 639348448
+          }
+        }
+      ],
+      "recipe": {
+        "base_args": [
+          "-np",
+          "1",
+          "-ub",
+          "128",
+          "-fa",
+          "on",
+          "--jinja",
+          "-ctk",
+          "q8_0",
+          "-ctv",
+          "q8_0"
+        ],
+        "optional_args": [
+          {
+            "args": [
+              "--load-mode",
+              "none"
+            ],
+            "probe": "--load-mode"
+          },
+          {
+            "args": [
+              "--fit",
+              "on"
+            ],
+            "probe": "--fit"
+          },
+          {
+            "args": [
+              "--reasoning-budget",
+              "4096"
+            ],
+            "probe": "--reasoning-budget"
+          }
+        ],
+        "sampling": [],
+        "ctx_candidates": [
+          8192,
+          16384,
+          32768,
+          65536
+        ],
+        "min_ctx": 8192,
+        "kv_mb_per_1k_ctx": 30
+      }
+    },
+    {
+      "id": "qwen3-coder-30b",
+      "name": "Qwen3-Coder-30B",
+      "alias": "qwen3-coder-30b",
+      "roles": [
+        "coder"
+      ],
+      "uncensored": false,
+      "vision": false,
+      "thinking": false,
+      "arch": "moe",
+      "description": "A mid-size coding model that writes and fixes programs and runs well on ordinary computers.",
+      "variants": [
+        {
+          "id": "iq2_xxs",
+          "quant": "UD-IQ2_XXS",
+          "quality_rank": 1,
+          "repo": "unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF",
+          "file": "Qwen3-Coder-30B-A3B-Instruct-UD-IQ2_XXS.gguf",
+          "size_bytes": 10333691040,
+          "mmproj": null
+        },
+        {
+          "id": "q2_k_xl",
+          "quant": "UD-Q2_K_XL",
+          "quality_rank": 2,
+          "repo": "unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF",
+          "file": "Qwen3-Coder-30B-A3B-Instruct-UD-Q2_K_XL.gguf",
+          "size_bytes": 11788590240,
+          "mmproj": null
+        },
+        {
+          "id": "q3_k_xl",
+          "quant": "UD-Q3_K_XL",
+          "quality_rank": 3,
+          "repo": "unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF",
+          "file": "Qwen3-Coder-30B-A3B-Instruct-UD-Q3_K_XL.gguf",
+          "size_bytes": 13806312608,
+          "mmproj": null
+        },
+        {
+          "id": "q4_k_xl",
+          "quant": "UD-Q4_K_XL",
+          "quality_rank": 4,
+          "repo": "unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF",
+          "file": "Qwen3-Coder-30B-A3B-Instruct-UD-Q4_K_XL.gguf",
+          "size_bytes": 17665334432,
+          "mmproj": null
+        }
+      ],
+      "recipe": {
+        "base_args": [
+          "-fa",
+          "on",
+          "--jinja",
+          "-ctk",
+          "q8_0",
+          "-ctv",
+          "q8_0"
+        ],
+        "optional_args": [
+          {
+            "args": [
+              "--load-mode",
+              "none"
+            ],
+            "probe": "--load-mode"
+          },
+          {
+            "args": [
+              "--fit",
+              "on"
+            ],
+            "probe": "--fit"
+          },
+          {
+            "args": [
+              "--moe-cache-mib",
+              "2048"
+            ],
+            "probe": "--moe-cache-mib",
+            "tune": true
+          },
+          {
+            "args": [
+              "--cache-ram",
+              "2048"
+            ],
+            "probe": "--cache-ram"
+          }
+        ],
+        "sampling": [
+          "--temp",
+          "0.7",
+          "--top-p",
+          "0.8",
+          "--top-k",
+          "20",
+          "--repeat-penalty",
+          "1.05"
+        ],
+        "ctx_candidates": [
+          8192,
+          16384,
+          32768,
+          65536,
+          131072
+        ],
+        "min_ctx": 8192,
+        "kv_mb_per_1k_ctx": 52
+      }
+    },
+    {
+      "id": "qwen35-9b",
+      "name": "Qwen3.5-9B",
+      "alias": "qwen3.5-9b",
+      "roles": [
+        "chat",
+        "reason",
+        "vision",
+        "coder"
+      ],
+      "uncensored": false,
+      "vision": true,
+      "thinking": true,
+      "arch": "dense",
+      "description": "Small all-round assistant that thinks before answering, reads pictures and helps with code, for computers with 8 to 16 GB.",
+      "variants": [
+        {
+          "id": "q3_k_xl",
+          "quant": "UD-Q3_K_XL",
+          "quality_rank": 1,
+          "repo": "unsloth/Qwen3.5-9B-GGUF",
+          "file": "Qwen3.5-9B-UD-Q3_K_XL.gguf",
+          "size_bytes": 5053834464,
+          "mmproj": {
+            "repo": "unsloth/Qwen3.5-9B-GGUF",
+            "file": "mmproj-F16.gguf",
+            "size_bytes": 918166080
+          }
+        },
+        {
+          "id": "q4_k_xl",
+          "quant": "UD-Q4_K_XL",
+          "quality_rank": 2,
+          "repo": "unsloth/Qwen3.5-9B-GGUF",
+          "file": "Qwen3.5-9B-UD-Q4_K_XL.gguf",
+          "size_bytes": 5966095584,
+          "mmproj": {
+            "repo": "unsloth/Qwen3.5-9B-GGUF",
+            "file": "mmproj-F16.gguf",
+            "size_bytes": 918166080
+          }
+        },
+        {
+          "id": "q6_k_xl",
+          "quant": "UD-Q6_K_XL",
+          "quality_rank": 3,
+          "repo": "unsloth/Qwen3.5-9B-GGUF",
+          "file": "Qwen3.5-9B-UD-Q6_K_XL.gguf",
+          "size_bytes": 8756929760,
+          "mmproj": {
+            "repo": "unsloth/Qwen3.5-9B-GGUF",
+            "file": "mmproj-F16.gguf",
+            "size_bytes": 918166080
+          }
+        }
+      ],
+      "recipe": {
+        "base_args": [
+          "-np",
+          "1",
+          "-fa",
+          "on",
+          "--jinja",
+          "-ctk",
+          "q8_0",
+          "-ctv",
+          "q8_0",
+          "--reasoning-budget",
+          "2048"
+        ],
+        "optional_args": [
+          {
+            "args": [
+              "--load-mode",
+              "none"
+            ],
+            "probe": "--load-mode"
+          },
+          {
+            "args": [
+              "--fit",
+              "on"
+            ],
+            "probe": "--fit"
+          },
+          {
+            "args": [
+              "--reasoning",
+              "on"
+            ],
+            "probe": "--reasoning"
+          }
+        ],
+        "sampling": [
+          "--temp",
+          "1.0",
+          "--top-p",
+          "0.95",
+          "--top-k",
+          "20",
+          "--min-p",
+          "0",
+          "--presence-penalty",
+          "1.5"
+        ],
+        "ctx_candidates": [
+          8192,
+          16384,
+          32768,
+          65536
+        ],
+        "min_ctx": 8192,
+        "kv_mb_per_1k_ctx": 20
+      }
+    },
+    {
+      "id": "qwen35-4b",
+      "name": "Qwen3.5-4B",
+      "alias": "qwen3.5-4b",
+      "roles": [
+        "chat",
+        "reason",
+        "vision"
+      ],
+      "uncensored": false,
+      "vision": true,
+      "thinking": true,
+      "arch": "dense",
+      "description": "Light assistant that thinks before answering and can look at pictures, for modest computers.",
+      "variants": [
+        {
+          "id": "q3_k_xl",
+          "quant": "UD-Q3_K_XL",
+          "quality_rank": 1,
+          "repo": "unsloth/Qwen3.5-4B-GGUF",
+          "file": "Qwen3.5-4B-UD-Q3_K_XL.gguf",
+          "size_bytes": 2436420768,
+          "mmproj": {
+            "repo": "unsloth/Qwen3.5-4B-GGUF",
+            "file": "mmproj-F16.gguf",
+            "size_bytes": 672423616
+          }
+        },
+        {
+          "id": "q4_k_xl",
+          "quant": "UD-Q4_K_XL",
+          "quality_rank": 2,
+          "repo": "unsloth/Qwen3.5-4B-GGUF",
+          "file": "Qwen3.5-4B-UD-Q4_K_XL.gguf",
+          "size_bytes": 2912109728,
+          "mmproj": {
+            "repo": "unsloth/Qwen3.5-4B-GGUF",
+            "file": "mmproj-F16.gguf",
+            "size_bytes": 672423616
+          }
+        },
+        {
+          "id": "q6_k_xl",
+          "quant": "UD-Q6_K_XL",
+          "quality_rank": 3,
+          "repo": "unsloth/Qwen3.5-4B-GGUF",
+          "file": "Qwen3.5-4B-UD-Q6_K_XL.gguf",
+          "size_bytes": 4145548448,
+          "mmproj": {
+            "repo": "unsloth/Qwen3.5-4B-GGUF",
+            "file": "mmproj-F16.gguf",
+            "size_bytes": 672423616
+          }
+        }
+      ],
+      "recipe": {
+        "base_args": [
+          "-np",
+          "1",
+          "-fa",
+          "on",
+          "--jinja",
+          "-ctk",
+          "q8_0",
+          "-ctv",
+          "q8_0",
+          "--reasoning-budget",
+          "2048"
+        ],
+        "optional_args": [
+          {
+            "args": [
+              "--load-mode",
+              "none"
+            ],
+            "probe": "--load-mode"
+          },
+          {
+            "args": [
+              "--fit",
+              "on"
+            ],
+            "probe": "--fit"
+          },
+          {
+            "args": [
+              "--reasoning",
+              "on"
+            ],
+            "probe": "--reasoning"
+          }
+        ],
+        "sampling": [
+          "--temp",
+          "1.0",
+          "--top-p",
+          "0.95",
+          "--top-k",
+          "20",
+          "--min-p",
+          "0",
+          "--presence-penalty",
+          "1.5"
+        ],
+        "ctx_candidates": [
+          8192,
+          16384,
+          32768,
+          65536
+        ],
+        "min_ctx": 8192,
+        "kv_mb_per_1k_ctx": 14
+      }
+    },
+    {
+      "id": "qwen35-2b",
+      "name": "Qwen3.5-2B",
+      "alias": "qwen3.5-2b",
+      "roles": [
+        "chat",
+        "vision"
+      ],
+      "uncensored": false,
+      "vision": true,
+      "thinking": true,
+      "arch": "dense",
+      "description": "Tiny and quick assistant for simple questions and pictures, for very modest computers.",
+      "variants": [
+        {
+          "id": "q3_k_xl",
+          "quant": "UD-Q3_K_XL",
+          "quality_rank": 1,
+          "repo": "unsloth/Qwen3.5-2B-GGUF",
+          "file": "Qwen3.5-2B-UD-Q3_K_XL.gguf",
+          "size_bytes": 1159274752,
+          "mmproj": {
+            "repo": "unsloth/Qwen3.5-2B-GGUF",
+            "file": "mmproj-F16.gguf",
+            "size_bytes": 668227264
+          }
+        },
+        {
+          "id": "q4_k_xl",
+          "quant": "UD-Q4_K_XL",
+          "quality_rank": 2,
+          "repo": "unsloth/Qwen3.5-2B-GGUF",
+          "file": "Qwen3.5-2B-UD-Q4_K_XL.gguf",
+          "size_bytes": 1339752704,
+          "mmproj": {
+            "repo": "unsloth/Qwen3.5-2B-GGUF",
+            "file": "mmproj-F16.gguf",
+            "size_bytes": 668227264
+          }
+        },
+        {
+          "id": "q6_k_xl",
+          "quant": "UD-Q6_K_XL",
+          "quality_rank": 3,
+          "repo": "unsloth/Qwen3.5-2B-GGUF",
+          "file": "Qwen3.5-2B-UD-Q6_K_XL.gguf",
+          "size_bytes": 1864483072,
+          "mmproj": {
+            "repo": "unsloth/Qwen3.5-2B-GGUF",
+            "file": "mmproj-F16.gguf",
+            "size_bytes": 668227264
+          }
+        }
+      ],
+      "recipe": {
+        "base_args": [
+          "-np",
+          "1",
+          "-fa",
+          "on",
+          "--jinja",
+          "-ctk",
+          "q8_0",
+          "-ctv",
+          "q8_0",
+          "--reasoning-budget",
+          "2048"
+        ],
+        "optional_args": [
+          {
+            "args": [
+              "--load-mode",
+              "none"
+            ],
+            "probe": "--load-mode"
+          },
+          {
+            "args": [
+              "--fit",
+              "on"
+            ],
+            "probe": "--fit"
+          }
+        ],
+        "sampling": [
+          "--temp",
+          "0.7",
+          "--top-p",
+          "0.8",
+          "--top-k",
+          "20",
+          "--min-p",
+          "0",
+          "--presence-penalty",
+          "1.5"
+        ],
+        "ctx_candidates": [
+          8192,
+          16384,
+          32768,
+          65536
+        ],
+        "min_ctx": 8192,
+        "kv_mb_per_1k_ctx": 8
+      }
+    },
+    {
+      "id": "qwen3-coder-30b-uncensored",
+      "name": "Qwen3-Coder-30B Uncensored",
+      "alias": "qwen3-coder-30b-uncensored",
+      "roles": [
+        "coder"
+      ],
+      "uncensored": true,
+      "vision": false,
+      "thinking": false,
+      "arch": "moe",
+      "description": "Same as Qwen3-Coder-30B, but answers without refusing.",
+      "variants": [
+        {
+          "id": "iq2_m",
+          "quant": "IQ2_M",
+          "quality_rank": 1,
+          "repo": "mradermacher/Huihui-Qwen3-Coder-30B-A3B-Instruct-abliterated-i1-GGUF",
+          "file": "Huihui-Qwen3-Coder-30B-A3B-Instruct-abliterated.i1-IQ2_M.gguf",
+          "size_bytes": 10169511424,
+          "mmproj": null
+        },
+        {
+          "id": "iq3_xxs",
+          "quant": "IQ3_XXS",
+          "quality_rank": 2,
+          "repo": "mradermacher/Huihui-Qwen3-Coder-30B-A3B-Instruct-abliterated-i1-GGUF",
+          "file": "Huihui-Qwen3-Coder-30B-A3B-Instruct-abliterated.i1-IQ3_XXS.gguf",
+          "size_bytes": 11849330176,
+          "mmproj": null
+        },
+        {
+          "id": "q3_k_m",
+          "quant": "Q3_K_M",
+          "quality_rank": 3,
+          "repo": "mradermacher/Huihui-Qwen3-Coder-30B-A3B-Instruct-abliterated-i1-GGUF",
+          "file": "Huihui-Qwen3-Coder-30B-A3B-Instruct-abliterated.i1-Q3_K_M.gguf",
+          "size_bytes": 14711850496,
+          "mmproj": null
+        },
+        {
+          "id": "q4_k_m",
+          "quant": "Q4_K_M",
+          "quality_rank": 4,
+          "repo": "mradermacher/Huihui-Qwen3-Coder-30B-A3B-Instruct-abliterated-i1-GGUF",
+          "file": "Huihui-Qwen3-Coder-30B-A3B-Instruct-abliterated.i1-Q4_K_M.gguf",
+          "size_bytes": 18556689920,
+          "mmproj": null
+        }
+      ],
+      "recipe": {
+        "base_args": [
+          "-fa",
+          "on",
+          "--jinja",
+          "-ctk",
+          "q8_0",
+          "-ctv",
+          "q8_0"
+        ],
+        "optional_args": [
+          {
+            "args": [
+              "--load-mode",
+              "none"
+            ],
+            "probe": "--load-mode"
+          },
+          {
+            "args": [
+              "--fit",
+              "on"
+            ],
+            "probe": "--fit"
+          },
+          {
+            "args": [
+              "--moe-cache-mib",
+              "2048"
+            ],
+            "probe": "--moe-cache-mib",
+            "tune": true
+          },
+          {
+            "args": [
+              "--cache-ram",
+              "2048"
+            ],
+            "probe": "--cache-ram"
+          }
+        ],
+        "sampling": [
+          "--temp",
+          "0.7",
+          "--top-p",
+          "0.8",
+          "--top-k",
+          "20",
+          "--repeat-penalty",
+          "1.05"
+        ],
+        "ctx_candidates": [
+          8192,
+          16384,
+          32768,
+          65536,
+          131072
+        ],
+        "min_ctx": 8192,
+        "kv_mb_per_1k_ctx": 52
+      }
+    },
+    {
+      "id": "qwen3-coder-next-uncensored",
+      "name": "Qwen3-Coder-Next Uncensored",
+      "alias": "qwen3-coder-next-uncensored",
+      "roles": [
+        "coder"
+      ],
+      "uncensored": true,
+      "vision": false,
+      "thinking": false,
+      "arch": "moe",
+      "description": "Same as Qwen3-Coder-Next, but answers without refusing; needs a lot of memory.",
+      "variants": [
+        {
+          "id": "iq2_xs",
+          "quant": "IQ2_XS",
+          "quality_rank": 1,
+          "repo": "bartowski/huihui-ai_Qwen3-Coder-Next-abliterated-GGUF",
+          "file": "huihui-ai_Qwen3-Coder-Next-abliterated-IQ2_XS.gguf",
+          "size_bytes": 22131003328,
+          "mmproj": null
+        },
+        {
+          "id": "iq3_xxs",
+          "quant": "IQ3_XXS",
+          "quality_rank": 2,
+          "repo": "bartowski/huihui-ai_Qwen3-Coder-Next-abliterated-GGUF",
+          "file": "huihui-ai_Qwen3-Coder-Next-abliterated-IQ3_XXS.gguf",
+          "size_bytes": 31498389440,
+          "mmproj": null
+        },
+        {
+          "id": "iq3_m",
+          "quant": "IQ3_M",
+          "quality_rank": 3,
+          "repo": "bartowski/huihui-ai_Qwen3-Coder-Next-abliterated-GGUF",
+          "file": "huihui-ai_Qwen3-Coder-Next-abliterated-IQ3_M.gguf",
+          "size_bytes": 36429971392,
+          "mmproj": null
+        },
+        {
+          "id": "iq4_xs",
+          "quant": "IQ4_XS",
+          "quality_rank": 4,
+          "repo": "bartowski/huihui-ai_Qwen3-Coder-Next-abliterated-GGUF",
+          "file": "huihui-ai_Qwen3-Coder-Next-abliterated-IQ4_XS.gguf",
+          "size_bytes": 42667001792,
+          "mmproj": null
+        }
+      ],
+      "recipe": {
+        "base_args": [
+          "-fa",
+          "on",
+          "--jinja",
+          "-ctk",
+          "q8_0",
+          "-ctv",
+          "q8_0"
+        ],
+        "optional_args": [
+          {
+            "args": [
+              "--load-mode",
+              "none"
+            ],
+            "probe": "--load-mode"
+          },
+          {
+            "args": [
+              "--fit",
+              "on"
+            ],
+            "probe": "--fit"
+          },
+          {
+            "args": [
+              "--moe-cache-mib",
+              "2048"
+            ],
+            "probe": "--moe-cache-mib",
+            "tune": true
+          },
+          {
+            "args": [
+              "--cache-ram",
+              "2048"
+            ],
+            "probe": "--cache-ram"
+          }
+        ],
+        "sampling": [
+          "--temp",
+          "1.0",
+          "--top-p",
+          "0.95",
+          "--top-k",
+          "40"
+        ],
+        "ctx_candidates": [
+          8192,
+          16384,
+          32768,
+          65536,
+          131072
+        ],
+        "min_ctx": 8192,
+        "kv_mb_per_1k_ctx": 14
+      }
+    },
+    {
+      "id": "qwen35-9b-uncensored",
+      "name": "Qwen3.5-9B Uncensored",
+      "alias": "qwen3.5-9b-uncensored",
+      "roles": [
+        "chat",
+        "reason",
+        "vision"
+      ],
+      "uncensored": true,
+      "vision": true,
+      "thinking": true,
+      "arch": "dense",
+      "description": "Same as Qwen3.5-9B, but answers without refusing; thinks first and reads pictures.",
+      "variants": [
+        {
+          "id": "q4_k_m",
+          "quant": "Q4_K_M",
+          "quality_rank": 1,
+          "repo": "HauhauCS/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive",
+          "file": "Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf",
+          "size_bytes": 5627044224,
+          "mmproj": {
+            "repo": "HauhauCS/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive",
+            "file": "mmproj-Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-BF16.gguf",
+            "size_bytes": 921704448
+          }
+        },
+        {
+          "id": "q6_k",
+          "quant": "Q6_K",
+          "quality_rank": 2,
+          "repo": "HauhauCS/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive",
+          "file": "Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-Q6_K.gguf",
+          "size_bytes": 7359259008,
+          "mmproj": {
+            "repo": "HauhauCS/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive",
+            "file": "mmproj-Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-BF16.gguf",
+            "size_bytes": 921704448
+          }
+        },
+        {
+          "id": "q8_0",
+          "quant": "Q8_0",
+          "quality_rank": 3,
+          "repo": "HauhauCS/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive",
+          "file": "Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-Q8_0.gguf",
+          "size_bytes": 9527501184,
+          "mmproj": {
+            "repo": "HauhauCS/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive",
+            "file": "mmproj-Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-BF16.gguf",
+            "size_bytes": 921704448
+          }
+        }
+      ],
+      "recipe": {
+        "base_args": [
+          "-np",
+          "1",
+          "-fa",
+          "on",
+          "--jinja",
+          "-ctk",
+          "q8_0",
+          "-ctv",
+          "q8_0",
+          "--reasoning-budget",
+          "2048"
+        ],
+        "optional_args": [
+          {
+            "args": [
+              "--load-mode",
+              "none"
+            ],
+            "probe": "--load-mode"
+          },
+          {
+            "args": [
+              "--fit",
+              "on"
+            ],
+            "probe": "--fit"
+          },
+          {
+            "args": [
+              "--reasoning",
+              "on"
+            ],
+            "probe": "--reasoning"
+          }
+        ],
+        "sampling": [
+          "--temp",
+          "1.0",
+          "--top-p",
+          "0.95",
+          "--top-k",
+          "20",
+          "--min-p",
+          "0",
+          "--presence-penalty",
+          "1.5"
+        ],
+        "ctx_candidates": [
+          8192,
+          16384,
+          32768,
+          65536
+        ],
+        "min_ctx": 8192,
+        "kv_mb_per_1k_ctx": 20
+      }
+    },
+    {
+      "id": "qwen35-4b-uncensored",
+      "name": "Qwen3.5-4B Uncensored",
+      "alias": "qwen3.5-4b-uncensored",
+      "roles": [
+        "chat",
+        "reason",
+        "vision"
+      ],
+      "uncensored": true,
+      "vision": true,
+      "thinking": true,
+      "arch": "dense",
+      "description": "Same as Qwen3.5-4B, but answers without refusing; light, thinks first and reads pictures.",
+      "variants": [
+        {
+          "id": "q4_k_m",
+          "quant": "Q4_K_M",
+          "quality_rank": 1,
+          "repo": "HauhauCS/Qwen3.5-4B-Uncensored-HauhauCS-Aggressive",
+          "file": "Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf",
+          "size_bytes": 2707513696,
+          "mmproj": {
+            "repo": "HauhauCS/Qwen3.5-4B-Uncensored-HauhauCS-Aggressive",
+            "file": "mmproj-Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-BF16.gguf",
+            "size_bytes": 675568768
+          }
+        },
+        {
+          "id": "q6_k",
+          "quant": "Q6_K",
+          "quality_rank": 2,
+          "repo": "HauhauCS/Qwen3.5-4B-Uncensored-HauhauCS-Aggressive",
+          "file": "Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q6_K.gguf",
+          "size_bytes": 3464055136,
+          "mmproj": {
+            "repo": "HauhauCS/Qwen3.5-4B-Uncensored-HauhauCS-Aggressive",
+            "file": "mmproj-Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-BF16.gguf",
+            "size_bytes": 675568768
+          }
+        },
+        {
+          "id": "q8_0",
+          "quant": "Q8_0",
+          "quality_rank": 3,
+          "repo": "HauhauCS/Qwen3.5-4B-Uncensored-HauhauCS-Aggressive",
+          "file": "Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q8_0.gguf",
+          "size_bytes": 4482402656,
+          "mmproj": {
+            "repo": "HauhauCS/Qwen3.5-4B-Uncensored-HauhauCS-Aggressive",
+            "file": "mmproj-Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-BF16.gguf",
+            "size_bytes": 675568768
+          }
+        }
+      ],
+      "recipe": {
+        "base_args": [
+          "-np",
+          "1",
+          "-fa",
+          "on",
+          "--jinja",
+          "-ctk",
+          "q8_0",
+          "-ctv",
+          "q8_0",
+          "--reasoning-budget",
+          "2048"
+        ],
+        "optional_args": [
+          {
+            "args": [
+              "--load-mode",
+              "none"
+            ],
+            "probe": "--load-mode"
+          },
+          {
+            "args": [
+              "--fit",
+              "on"
+            ],
+            "probe": "--fit"
+          },
+          {
+            "args": [
+              "--reasoning",
+              "on"
+            ],
+            "probe": "--reasoning"
+          }
+        ],
+        "sampling": [
+          "--temp",
+          "1.0",
+          "--top-p",
+          "0.95",
+          "--top-k",
+          "20",
+          "--min-p",
+          "0",
+          "--presence-penalty",
+          "1.5"
+        ],
+        "ctx_candidates": [
+          8192,
+          16384,
+          32768,
+          65536
+        ],
+        "min_ctx": 8192,
+        "kv_mb_per_1k_ctx": 14
+      }
+    },
+    {
+      "id": "qwen35-2b-uncensored",
+      "name": "Qwen3.5-2B Uncensored",
+      "alias": "qwen3.5-2b-uncensored",
+      "roles": [
+        "chat",
+        "reason",
+        "vision"
+      ],
+      "uncensored": true,
+      "vision": true,
+      "thinking": true,
+      "arch": "dense",
+      "description": "Same as Qwen3.5-2B, but answers without refusing; tiny and quick, reads pictures.",
+      "variants": [
+        {
+          "id": "q4_k_m",
+          "quant": "Q4_K_M",
+          "quality_rank": 1,
+          "repo": "HauhauCS/Qwen3.5-2B-Uncensored-HauhauCS-Aggressive",
+          "file": "Qwen3.5-2B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf",
+          "size_bytes": 1270808032,
+          "mmproj": {
+            "repo": "HauhauCS/Qwen3.5-2B-Uncensored-HauhauCS-Aggressive",
+            "file": "mmproj-Qwen3.5-2B-Uncensored-HauhauCS-Aggressive-f16.gguf",
+            "size_bytes": 668226688
+          }
+        },
+        {
+          "id": "q6_k",
+          "quant": "Q6_K",
+          "quality_rank": 2,
+          "repo": "HauhauCS/Qwen3.5-2B-Uncensored-HauhauCS-Aggressive",
+          "file": "Qwen3.5-2B-Uncensored-HauhauCS-Aggressive-Q6_K.gguf",
+          "size_bytes": 1556390368,
+          "mmproj": {
+            "repo": "HauhauCS/Qwen3.5-2B-Uncensored-HauhauCS-Aggressive",
+            "file": "mmproj-Qwen3.5-2B-Uncensored-HauhauCS-Aggressive-f16.gguf",
+            "size_bytes": 668226688
+          }
+        },
+        {
+          "id": "q8_0",
+          "quant": "Q8_0",
+          "quality_rank": 3,
+          "repo": "HauhauCS/Qwen3.5-2B-Uncensored-HauhauCS-Aggressive",
+          "file": "Qwen3.5-2B-Uncensored-HauhauCS-Aggressive-Q8_0.gguf",
+          "size_bytes": 2012012000,
+          "mmproj": {
+            "repo": "HauhauCS/Qwen3.5-2B-Uncensored-HauhauCS-Aggressive",
+            "file": "mmproj-Qwen3.5-2B-Uncensored-HauhauCS-Aggressive-f16.gguf",
+            "size_bytes": 668226688
+          }
+        }
+      ],
+      "recipe": {
+        "base_args": [
+          "-np",
+          "1",
+          "-fa",
+          "on",
+          "--jinja",
+          "-ctk",
+          "q8_0",
+          "-ctv",
+          "q8_0",
+          "--reasoning-budget",
+          "2048"
+        ],
+        "optional_args": [
+          {
+            "args": [
+              "--load-mode",
+              "none"
+            ],
+            "probe": "--load-mode"
+          },
+          {
+            "args": [
+              "--fit",
+              "on"
+            ],
+            "probe": "--fit"
+          },
+          {
+            "args": [
+              "--reasoning",
+              "on"
+            ],
+            "probe": "--reasoning"
+          }
+        ],
+        "sampling": [
+          "--temp",
+          "1.0",
+          "--top-p",
+          "0.95",
+          "--top-k",
+          "20",
+          "--min-p",
+          "0",
+          "--presence-penalty",
+          "1.5"
+        ],
+        "ctx_candidates": [
+          8192,
+          16384,
+          32768,
+          65536
+        ],
+        "min_ctx": 8192,
+        "kv_mb_per_1k_ctx": 8
+      }
+    },
+    {
+      "id": "qwen38-27b-cold-fusion",
+      "name": "Qwen3.8-27B Cold Fusion Uncensored",
+      "alias": "qwen3.8-27b-cold-fusion",
+      "roles": [
+        "reason"
+      ],
+      "uncensored": true,
+      "vision": true,
+      "thinking": true,
+      "arch": "dense",
+      "description": "A community retune of Qwen3.8-27B that answers without refusing and is said to think more briefly.",
+      "variants": [
+        {
+          "id": "iq2_m",
+          "quant": "IQ2_M",
+          "quality_rank": 1,
+          "repo": "DavidAU/Qwen3.8-27B-TURBO-Fable-Cold-Fusion-735-882-Heretic-Uncensored-NEO-CODER-MAX-MTP-GGUF",
+          "file": "Qwen3.8-27B-TurboFCFusion-735-882-Here-Uncen-NEO-CODER-MAX-MTP-IQ2_M.gguf",
+          "size_bytes": 12124624416,
+          "mmproj": {
+            "repo": "DavidAU/Qwen3.8-27B-TURBO-Fable-Cold-Fusion-735-882-Heretic-Uncensored-NEO-CODER-MAX-MTP-GGUF",
+            "file": "mmproj-F16.gguf",
+            "size_bytes": 927606976
+          }
+        },
+        {
+          "id": "iq3_m",
+          "quant": "IQ3_M",
+          "quality_rank": 2,
+          "repo": "DavidAU/Qwen3.8-27B-TURBO-Fable-Cold-Fusion-735-882-Heretic-Uncensored-NEO-CODER-MAX-MTP-GGUF",
+          "file": "Qwen3.8-27B-TurboFCFusion-735-882-Here-Uncen-NEO-CODER-MAX-MTP-IQ3_M.gguf",
+          "size_bytes": 14532048416,
+          "mmproj": {
+            "repo": "DavidAU/Qwen3.8-27B-TURBO-Fable-Cold-Fusion-735-882-Heretic-Uncensored-NEO-CODER-MAX-MTP-GGUF",
+            "file": "mmproj-F16.gguf",
+            "size_bytes": 927606976
+          }
+        },
+        {
+          "id": "q4_k_m",
+          "quant": "Q4_K_M",
+          "quality_rank": 3,
+          "repo": "DavidAU/Qwen3.8-27B-TURBO-Fable-Cold-Fusion-735-882-Heretic-Uncensored-NEO-CODER-MAX-MTP-GGUF",
+          "file": "Qwen3.8-27B-TurboFCFusion-735-882-Here-Uncen-NEO-CODER-MAX-MTP-Q4_K_M.gguf",
+          "size_bytes": 18498573856,
+          "mmproj": {
+            "repo": "DavidAU/Qwen3.8-27B-TURBO-Fable-Cold-Fusion-735-882-Heretic-Uncensored-NEO-CODER-MAX-MTP-GGUF",
+            "file": "mmproj-F16.gguf",
+            "size_bytes": 927606976
+          }
+        },
+        {
+          "id": "q6_k",
+          "quant": "Q6_K",
+          "quality_rank": 4,
+          "repo": "DavidAU/Qwen3.8-27B-TURBO-Fable-Cold-Fusion-735-882-Heretic-Uncensored-NEO-CODER-MAX-MTP-GGUF",
+          "file": "Qwen3.8-27B-TurboFCFusion-735-882-Here-Uncen-NEO-CODER-MAX-MTP-Q6_K.gguf",
+          "size_bytes": 24033703456,
+          "mmproj": {
+            "repo": "DavidAU/Qwen3.8-27B-TURBO-Fable-Cold-Fusion-735-882-Heretic-Uncensored-NEO-CODER-MAX-MTP-GGUF",
+            "file": "mmproj-F16.gguf",
+            "size_bytes": 927606976
+          }
+        }
+      ],
+      "recipe": {
+        "base_args": [
+          "-np",
+          "1",
+          "-fa",
+          "on",
+          "--jinja",
+          "-ctk",
+          "q8_0",
+          "-ctv",
+          "q8_0"
+        ],
+        "optional_args": [
+          {
+            "args": [
+              "--load-mode",
+              "none"
+            ],
+            "probe": "--load-mode"
+          },
+          {
+            "args": [
+              "--fit",
+              "on"
+            ],
+            "probe": "--fit"
+          },
+          {
+            "args": [
+              "--fit-target",
+              "128"
+            ],
+            "probe": "--fit-target"
+          },
+          {
+            "args": [
+              "--spec-type",
+              "draft-mtp",
+              "-ctkd",
+              "q8_0",
+              "-ctvd",
+              "q8_0"
+            ],
+            "probe": "--spec-type",
+            "tune": true
+          },
+          {
+            "args": [
+              "--reasoning",
+              "on"
+            ],
+            "probe": "--reasoning"
+          },
+          {
+            "args": [
+              "--reasoning-effort",
+              "low"
+            ],
+            "probe": "--reasoning-effort"
+          },
+          {
+            "args": [
+              "--no-reasoning-preserve"
+            ],
+            "probe": "--no-reasoning-preserve"
+          }
+        ],
+        "sampling": [
+          "--temp",
+          "1.0",
+          "--top-p",
+          "0.95",
+          "--top-k",
+          "20",
+          "--min-p",
+          "0"
+        ],
+        "ctx_candidates": [
+          8192,
+          16384,
+          24576,
+          32768,
+          49152,
+          65536
+        ],
+        "min_ctx": 8192,
+        "kv_mb_per_1k_ctx": 40
+      }
+    }
+  ]
+}

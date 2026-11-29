@@ -1,0 +1,61 @@
+{
+  "id": "pictures",
+  "title": "Pictures",
+  "instructions": "Look at the picture and answer the question. End your reply with one last line in exactly this form:\nANSWER: <your answer>\nWrite only a number or a single word on that line.",
+  "questions": [
+    {
+      "id": "p1",
+      "label": "Count the circles",
+      "file": "shapes.png",
+      "prompt": "How many circles are in this picture?",
+      "kind": "number",
+      "answer": 6
+    },
+    {
+      "id": "p2",
+      "label": "Read a number",
+      "file": "number.png",
+      "prompt": "What number is written on the sign?",
+      "kind": "number",
+      "answer": 4072
+    },
+    {
+      "id": "p3",
+      "label": "Read a word",
+      "file": "word.png",
+      "prompt": "What word is written in the picture?",
+      "kind": "word",
+      "answer": "garden",
+      "accept": ["garden"],
+      "reject": []
+    },
+    {
+      "id": "p4",
+      "label": "Name a colour",
+      "file": "colours.png",
+      "prompt": "There are three squares in a row. What colour is the square in the middle?",
+      "kind": "word",
+      "answer": "green",
+      "accept": ["green"],
+      "reject": ["red", "blue"]
+    },
+    {
+      "id": "p5",
+      "label": "Follow a diagram",
+      "file": "steps.png",
+      "prompt": "This diagram shows the steps of a recipe, in the order of the arrows. Which step comes right after MIX?",
+      "kind": "word",
+      "answer": "bake",
+      "accept": ["bake"],
+      "reject": ["start", "cool"]
+    },
+    {
+      "id": "p6",
+      "label": "Add up a chart",
+      "file": "bars.png",
+      "prompt": "Each bar has a number written above it. What is the sum of the four numbers?",
+      "kind": "number",
+      "answer": 85
+    }
+  ]
+}
