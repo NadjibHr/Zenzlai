@@ -1,0 +1,134 @@
+# Zenzlai
+
+A tool that helps you pick, optimize and run AI locally.
+
+Zenzlai looks at your computer, shows which models will run well on it, downloads the ones you pick, and tunes each one for your machine. Then you chat with them in your web browser. Nothing you type is sent to the internet.
+
+- Works on **Windows 10/11** (64-bit) and on **Macs with an Apple chip** (M1 or newer, macOS 13 or later)
+- No account, no subscription, works offline once installed
+
+## What this tool does
+
+**Picks models for your computer**
+
+- Detects your processor, memory, graphics card and free disk space
+- Shows a catalogue of 16 models with one recommended version each for *your* machine and a verdict: **Fast**, **Works, slower** or **Won't fit**, with the reason in plain words. The other versions are one click away.
+- Suggests a sensible first selection: one model each for code, reasoning, everyday chat and pictures
+- Includes uncensored models, never selected unless you tick them yourself
+- Lets you add a model that is not in the catalogue: paste its Hugging Face address, pick a file, say what it is for. It is then downloaded, optimized and tested like the others.
+
+**Downloads and installs them**
+
+- Downloads the right engine for your machine (NVIDIA, AMD/Intel, processor only, or Apple chip) and the models you chose, into the folder you pick
+- Resumes by itself if the connection drops or the download server is slow
+
+**Optimizes each model on your machine**
+
+- Starts each model several times with different settings, measures its real speed while watching memory, and keeps the fastest setup that stays stable
+- Shows the result: how much conversation the model can remember and how fast it writes
+- Asks before it starts, and can be run again at any time. A model that has not been optimized is marked **Not optimised** and runs with safe default settings.
+
+**Tests how good each model is**
+
+- A **Test quality** button asks the model a fixed set of questions and grades the answers: reasoning (16 questions) and pictures (6 images)
+- A code test (5 small programs) runs programs written by the model on your computer. It is ticked at the start for coding models and you can untick it; for other models you can tick it yourself
+- Shows a score next to the speed, with a word for each: Good, Average or Weak
+- Scores are rough: a short test can vary from one run to the next. Use it to tell good, average and weak apart, not to rank models precisely.
+
+**Lets you chat**
+
+- Picks the right model for each new conversation from your first message (code, reasoning, chat, pictures), or you choose one yourself
+- Voice input: speak your prompt in French or English; it can be switched off at any time
+- Attach a picture (schematic, screenshot, photo) for models that read images
+- One model is loaded at a time; closing the window stops it and frees the memory
+
+**Stays private**
+
+- The app only listens on your own computer (127.0.0.1); other devices on your network cannot reach it
+- The only internet traffic is the downloads you start
+- **Export report** creates a text file about your computer and settings to send when something goes wrong; it contains no conversations
+
+**Cleans up after itself**
+
+- An uninstaller lists everything it will delete, waits for you to type `YES`, and removes only what Zenzlai installed
+
+## What this tool doesn't do
+
+- **It does not make a model smarter.** A small model that fits a modest computer answers less well than a large one. The quality test shows you how well, roughly.
+- **It does not make your computer faster.** Optimizing finds the best settings for the hardware you have; it cannot add memory or a graphics card.
+- **It does not connect to online AI services.** No account with any online assistant is used, and there is no cloud fallback when a local model is too slow.
+- **It does not search the internet or open links** for the models. They only know what they were trained on and what you type or attach.
+- **It does not keep your conversations.** A conversation lives in the browser tab and is gone when you close it. There is no history to come back to.
+- **It does not guarantee the answers.** Local models make mistakes and can state wrong things with confidence. Check anything that matters.
+- **It does not vouch for the models.** They come from Hugging Face and are made by other people. "Uncensored" and quality claims are their authors' claims.
+- **It does not run several models at once**, and it is not a server for other devices or other people: only this computer can use it.
+- **It does not create images, sound or video.** Models can read pictures and you can dictate by voice, but the answers are text.
+- **It does not update itself.** To get a new version, download the folder again. The model catalogue is the one shipped with your copy.
+- **It does not work on Linux or on Intel Macs.**
+- **It does not give exact scores or speeds in advance.** The "Fast" and "slower" verdicts are estimates from your memory size; the quality scores are rough and can vary from one run to the next.
+
+## Download
+
+Click the green **Code** button at the top of this page, then **Download ZIP**.
+
+## Install
+
+**Windows**
+
+1. Right-click the downloaded zip and choose **Extract All…**
+2. Open the extracted folder and double-click **Install.cmd**
+3. If Windows shows a blue "Windows protected your PC" screen, click **More info**, then **Run anyway**
+4. Your browser opens on the setup screens. Follow them.
+
+A **Zenzlai** icon is added to your Desktop.
+
+**Mac**
+
+1. Double-click the downloaded zip to extract it
+2. Open **Terminal** (Applications > Utilities), type `xattr -dr com.apple.quarantine ` (with the space at the end), drag the extracted folder into the Terminal window, and press Return. This is needed once, because macOS blocks programs downloaded from the internet.
+3. Double-click **Install.command** in the folder
+4. Your browser opens on the setup screens. Follow them.
+
+## Start it again, stop it
+
+- **Windows:** double-click the **Zenzlai** icon on your Desktop, or **Start.cmd** in the Zenzlai folder.
+- **Mac:** double-click **Start.command** in the Zenzlai folder.
+
+Your browser opens on the chat. Keep the black window (Windows) or the Terminal window (Mac) open while you use Zenzlai.
+
+To stop Zenzlai, close that window. This stops the AI model and frees the memory. On a Mac, if Terminal asks whether to terminate the running process, click **Terminate**.
+
+## Uninstall
+
+1. Close the Zenzlai window.
+2. In the Zenzlai folder, double-click **Uninstall.cmd** (Windows) or **Uninstall.command** (Mac). On a Mac, if macOS blocks it, unblock it the same way as Install.command.
+3. The window lists everything it is going to delete, with sizes. Nothing is deleted until you type `YES` and press Return. Anything else cancels.
+4. It removes only what Zenzlai installed: the models it downloaded, its engine, voice and log files, its settings, the program's own Python and, on Windows, the Zenzlai icon on your Desktop. Anything else it finds in those folders is kept, and the window lists what it keeps and why. If Zenzlai's settings file is missing, it cannot tell its own models from yours, so it keeps the folder and asks you to check it yourself.
+5. The small helper called `uv` is removed only if Zenzlai installed it and you do not use it for anything else. If it was already on your computer, it is not touched.
+6. When the window says so, close it and put the Zenzlai folder in the Recycle Bin (Windows) or the Trash (Mac).
+
+**By hand**, if Uninstall does not work: stop Zenzlai, then delete the Zenzlai folder and the folder where the models are stored. By default that is `Zenzlai-data` in your personal folder; if you chose another folder during setup, delete that one instead. On Windows, also delete the Zenzlai icon from your Desktop.
+
+## What you need
+
+- About 2 GB of free disk space for the program, plus the models you choose (from about 2 GB up to 40 GB each; the setup shows exact sizes)
+- An internet connection for the installation and the model downloads
+- No administrator password
+
+## Where things go on your computer
+
+| What | Where |
+|---|---|
+| The program | the folder you extracted |
+| Models, engine, voice model, settings | the folder you choose during setup (by default `Zenzlai-data` in your personal folder) |
+| The program's own Python | a `.venv` folder inside the extracted folder |
+
+## Good to know
+
+- The code test runs small programs written by the model on your computer, for up to 5 seconds each. It is ticked by default for coding models and you can untick it. **Strict protection** is off by default and you can switch it on for each test. When it is off, the programs run freely: a badly behaved model's program could read, change or delete files on your computer. When it is on, each program is checked before it runs and is blocked from files, the network and other programs. This protection is strong but not perfect, and it refuses some good answers, which can lower the score.
+- "Fast" and "slower" verdicts are estimates based on memory. The real speed is measured in the optimize step.
+- Model quality and "uncensored" claims come from the models' authors. The quality test is there so you can check for yourself.
+
+---
+
+Made by Zenzlawi
