@@ -1,0 +1,209 @@
+"""Which catalogue models fit this machine, and how well.
+
+Author: Zenzlawi
+
+Pure functions: no file, network or hardware access. Input is the catalogue
+(catalog.json) and a hardware profile from hardware.detect().
+"""
+
+from __future__ import annotations
+
+MIB = 1024 * 1024
+
+# Working memory the engine needs on top of the weights and the context
+# (compute buffers, scratch space): a fixed part plus a small share of the
+# weights. Kept small on purpose: the desktop reserve is already taken out
+# of gpu_budget_mb.
+MARGIN_FIXED_MB = 256
+MARGIN_FRACTION = 0.02
+
+# Apple unified memory: past the Metal limit, llama.cpp keeps some layers on
+# the processor side of the same memory. That works (slower) as long as the
+# whole model still leaves macOS this much memory.
+UNIFIED_OS_RESERVE_MB = 4096
+UNIFIED_OS_RESERVE_FRACTION = 0.20
+
+# Below this share of the model running from normal memory, the slowdown on
+# a graphics card is small. Calibrated on a 16 GB card where a 16.5 GB model
+# with an image projector (about 12 % over) still runs at full speed.
+SMALL_SPILL_FRACTION = 0.15
+SPILL_USABLE_FRACTION = 0.85
+MOE_MIN_GPU_SHARE = 0.52
+
+
+def _gb(mb: float) -> str:
+    value = round(mb / 1024, 1)
+    return f"{value:.0f}" if value == int(value) else f"{value:.1f}"
+
+
+def _pair(need_mb: float, have_mb: float) -> tuple[str, str]:
+    """Format two sizes so that different values never look the same."""
+    a, b = _gb(need_mb), _gb(have_mb)
+    if a == b and need_mb != have_mb:
+        a, b = f"{need_mb / 1024:.2f}", f"{have_mb / 1024:.2f}"
+    return a, b
+
+
+def _variant_size_mb(variant: dict) -> tuple[float, float]:
+    weights = variant.get("size_bytes", 0) / MIB
+    mmproj = variant.get("mmproj") or {}
+    return weights, (mmproj.get("size_bytes", 0) / MIB if mmproj else 0.0)
+
+
+def need_mb(variant: dict, recipe: dict, ctx: int | None = None) -> int:
+    """Memory one variant needs at a given context size (default: min_ctx).
+
+    need = weights + image projector (mmproj)
+         + context memory (kv_mb_per_1k_ctx x ctx / 1024)
+         + margin (256 MB + 2 % of the weights) for the engine's buffers.
+    """
+    weights, mmproj = _variant_size_mb(variant)
+    ctx = ctx or recipe.get("min_ctx", 8192)
+    kv = recipe.get("kv_mb_per_1k_ctx", 0) * ctx / 1024
+    margin = MARGIN_FIXED_MB + MARGIN_FRACTION * weights
+    return int(round(weights + mmproj + kv + margin))
+
+
+def _ceilings(hw: dict) -> tuple[int, int]:
+    """(fast ceiling, slow ceiling) in MB for this machine."""
+    gpu = max(0, int(hw.get("gpu_budget_mb") or 0))
+    ram = max(0, int(hw.get("ram_budget_mb") or 0))
+    unified = bool((hw.get("gpu") or {}).get("unified")) and hw.get("backend") == "metal"
+    if unified:
+        total = int(hw.get("ram_mb") or 0)
+        reserve = max(UNIFIED_OS_RESERVE_MB, int(total * UNIFIED_OS_RESERVE_FRACTION))
+        return gpu, max(gpu, total - reserve)
+    # Split between graphics memory and normal memory is never perfect: keep 15 % back.
+    # Measured on a 16 GB card with 32 GB of RAM: a 29.7 GB model loads, a 36.3 GB one does not.
+    return gpu, gpu + int(ram * SPILL_USABLE_FRACTION) if gpu > 0 else ram
+
+
+def _moe_stays_fast(need: int, hw: dict, fast_ceiling: int, slow_ceiling: int) -> bool:
+    """A mixture-of-experts model on a separate graphics card stays fast with part of its
+    weights in normal memory, as long as about half of it is on the card. Measured on a
+    16 GB card: 60 tokens per second with 52 % on the card, about 100 with 68 %."""
+    if hw.get("backend") == "metal" or fast_ceiling <= 0 or need > slow_ceiling:
+        return False
+    return fast_ceiling >= need * MOE_MIN_GPU_SHARE
+
+
+def _est_ctx(variant: dict, recipe: dict, ceiling: int) -> int:
+    best = recipe.get("min_ctx", 8192)
+    for ctx in sorted(recipe.get("ctx_candidates") or []):
+        if ctx >= best and need_mb(variant, recipe, ctx) <= ceiling:
+            best = ctx
+    return best
+
+
+def _reason(verdict: str, need: int, hw: dict, fast_ceiling: int, slow_ceiling: int,
+            moe: bool) -> str:
+    unified = hw.get("backend") == "metal"
+    if verdict == "fast" and need > fast_ceiling:
+        a, b = _pair(need, fast_ceiling)
+        return (f"Needs about {a} GB and the graphics card has about {b} GB free for it; the rest runs from "
+                "normal memory, which this kind of model handles well, so it should still run fast.")
+    if verdict == "fast":
+        if unified:
+            a, b = _pair(need, fast_ceiling)
+            return (f"Needs about {a} GB and this Mac lets the graphics chip use about {b} GB, "
+                    "so it should run fast.")
+        a, b = _pair(need, fast_ceiling)
+        return f"Needs about {a} GB of graphics memory and about {b} GB is available, so it should run fast."
+    if verdict == "no":
+        a, b = _pair(need, slow_ceiling)
+        return (f"Needs about {a} GB of memory; this computer can give it only about {b} GB "
+                "and still keep running smoothly, so it will not work here.")
+    # slow
+    if fast_ceiling <= 0:
+        a, b = _pair(need, slow_ceiling)
+        return (f"No suitable graphics chip was found, so it runs on the processor using about {a} GB "
+                f"of the {b} GB of memory it can take; it will be slow.")
+    if unified:
+        a, b = _pair(need, fast_ceiling)
+        return (f"Needs about {a} GB, more than the {b} GB this Mac lets the graphics chip use, "
+                "so part of it runs on the processor and it will be slower.")
+    a, b = _pair(need, fast_ceiling)
+    head = f"Needs about {a} GB of graphics memory; this computer has about {b} GB free for it, so "
+    spill = (need - fast_ceiling) / need if need else 0
+    if moe:
+        return head + ("part of it runs from normal memory; this kind of model copes well with that, "
+                       "so it should stay fairly quick.")
+    if spill <= SMALL_SPILL_FRACTION:
+        return head + "a small part runs from normal memory and it will be a little slower."
+    return head + "part of it runs from normal memory and it will be slower."
+
+
+def evaluate_variant(model: dict, variant: dict, hw: dict) -> dict:
+    """Verdict for one variant.
+
+    fast: need (weights + mmproj + context at min_ctx + margin) <= gpu_budget_mb.
+    slow: need <= gpu_budget_mb + ram_budget_mb (on a Mac: <= RAM minus an OS
+          reserve, with part of the model on the processor; with no graphics
+          chip: everything on the processor).
+    no:   anything larger.
+    A mixture-of-experts model ("arch": "moe") only reads a few experts per
+    word, so weights left in normal memory cost far less speed than with a
+    dense model: on a separate graphics card it is still "fast" when about
+    half of it fits on the card (see _moe_stays_fast).
+    """
+    recipe = model.get("recipe") or {}
+    fast_ceiling, slow_ceiling = _ceilings(hw)
+    need = need_mb(variant, recipe)
+    if fast_ceiling > 0 and need <= fast_ceiling:
+        verdict, ceiling = "fast", fast_ceiling
+    elif model.get("arch") == "moe" and _moe_stays_fast(need, hw, fast_ceiling, slow_ceiling):
+        verdict, ceiling = "fast", slow_ceiling
+    elif need <= slow_ceiling:
+        verdict, ceiling = "slow", slow_ceiling
+    else:
+        verdict, ceiling = "no", 0
+    mmproj = variant.get("mmproj") or {}
+    return {
+        "variant_id": variant.get("id"),
+        "verdict": verdict,
+        "reason": _reason(verdict, need, hw, fast_ceiling, slow_ceiling, model.get("arch") == "moe"),
+        "need_mb": need,
+        "est_ctx": _est_ctx(variant, recipe, ceiling) if verdict != "no" else None,
+        "download_bytes": int(variant.get("size_bytes", 0)) + int(mmproj.get("size_bytes", 0) if mmproj else 0),
+    }
+
+
+def evaluate(catalog: dict, hw: dict) -> list[dict]:
+    """One entry per catalogue model, in catalogue order."""
+    results = []
+    for model in catalog.get("models") or []:
+        variants = model.get("variants") or []
+        evals = [evaluate_variant(model, v, hw) for v in variants]
+        by_id = {v.get("id"): v for v in variants}
+
+        def pick(verdict: str, key) -> str | None:
+            ok = [e for e in evals if e["verdict"] == verdict]
+            return max(ok, key=key)["variant_id"] if ok else None
+
+        def rank(e):
+            return by_id[e["variant_id"]].get("quality_rank", 0)
+
+        def smallness(e):
+            return -e["download_bytes"]
+
+        best = pick("fast", rank) or pick("slow", rank)
+        fastest = pick("fast", smallness) or pick("slow", smallness)
+        results.append({"model_id": model.get("id"), "variants": evals,
+                        "best_quality": best, "fastest": fastest})
+    return results
+
+
+def voice_choice(catalog: dict, hw: dict) -> str | None:
+    """Largest voice model whose min_ram_mb fits this machine's memory.
+
+    Falls back to the smallest voice model when none fits, and returns None
+    only when the catalogue has no voice model.
+    """
+    voices = catalog.get("voice") or []
+    if not voices:
+        return None
+    ram = int(hw.get("ram_mb") or 0)
+    fitting = [v for v in voices if v.get("min_ram_mb", 0) <= ram]
+    if fitting:
+        return max(fitting, key=lambda v: v.get("size_bytes", 0)).get("id")
+    return min(voices, key=lambda v: v.get("size_bytes", 0)).get("id")

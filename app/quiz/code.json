@@ -1,0 +1,80 @@
+{
+  "id": "code",
+  "title": "Code",
+  "instructions": "Write the Python function described below. Use only the Python standard library. The function must not read or write files, use the network or ask for input. Reply with the complete code in one ```python code block.",
+  "questions": [
+    {
+      "id": "c1",
+      "label": "Count vowels",
+      "function": "count_vowels",
+      "prompt": "Write a function count_vowels(text) that returns how many vowels (a, e, i, o, u, in upper or lower case) the string text contains. The letter y is not a vowel.",
+      "checks": [
+        "count_vowels('Hello World') == 3",
+        "count_vowels('') == 0",
+        "count_vowels('AEIOU xyz') == 5",
+        "count_vowels('rhythm') == 0",
+        "count_vowels('Banana') == 3"
+      ]
+    },
+    {
+      "id": "c2",
+      "label": "Second largest number",
+      "function": "second_largest",
+      "prompt": "Write a function second_largest(numbers) that takes a list of integers and returns the second largest distinct value. If there is no such value (the list is empty, or all values are equal), return None. Do not change the list.",
+      "checks": [
+        "second_largest([3, 1, 4, 1, 5, 9, 2, 6]) == 6",
+        "second_largest([5, 5, 5]) is None",
+        "second_largest([7]) is None",
+        "second_largest([]) is None",
+        "second_largest([2, 2, 1]) == 1",
+        "second_largest([-1, -2, -3]) == -2",
+        "(lambda xs: (second_largest(xs), xs))([4, 8, 6]) == (6, [4, 8, 6])"
+      ]
+    },
+    {
+      "id": "c3",
+      "label": "Run-length code",
+      "function": "run_length",
+      "prompt": "Write a function run_length(text) that compresses a string by writing each run of the same character as that character followed by the length of the run. For example run_length('aaabccdddd') returns 'a3b1c2d4'. An empty string gives an empty string.",
+      "checks": [
+        "run_length('aaabccdddd') == 'a3b1c2d4'",
+        "run_length('') == ''",
+        "run_length('z') == 'z1'",
+        "run_length('aabbaa') == 'a2b2a2'",
+        "run_length('xxxxxxxxxxxx') == 'x12'",
+        "run_length('ab') == 'a1b1'"
+      ]
+    },
+    {
+      "id": "c4",
+      "label": "Balanced brackets",
+      "function": "brackets_ok",
+      "prompt": "Write a function brackets_ok(text) that returns True if the brackets (), [] and {} in the string text are balanced and correctly nested, and False otherwise. All other characters are ignored.",
+      "checks": [
+        "brackets_ok('([]{})') is True",
+        "brackets_ok('([)]') is False",
+        "brackets_ok('(((') is False",
+        "brackets_ok('a(b)c[d]{e}') is True",
+        "brackets_ok('') is True",
+        "brackets_ok('}{') is False",
+        "brackets_ok('{[()()]}') is True",
+        "brackets_ok('())') is False"
+      ]
+    },
+    {
+      "id": "c5",
+      "label": "Merge ranges",
+      "function": "merge_ranges",
+      "prompt": "Write a function merge_ranges(ranges) that takes a list of [start, end] pairs of integers (start <= end, in any order) and merges every pair that overlaps or touches another one (for example [1, 4] and [4, 5] become [1, 5]; [1, 2] and [3, 4] stay apart). Return a new list of [start, end] lists sorted by start.",
+      "checks": [
+        "[list(r) for r in merge_ranges([[1, 3], [2, 6], [8, 10], [15, 18]])] == [[1, 6], [8, 10], [15, 18]]",
+        "[list(r) for r in merge_ranges([[1, 4], [4, 5]])] == [[1, 5]]",
+        "list(merge_ranges([])) == []",
+        "[list(r) for r in merge_ranges([[5, 7], [1, 2]])] == [[1, 2], [5, 7]]",
+        "[list(r) for r in merge_ranges([[1, 10], [2, 3], [4, 5]])] == [[1, 10]]",
+        "[list(r) for r in merge_ranges([[1, 2], [3, 4]])] == [[1, 2], [3, 4]]",
+        "[list(r) for r in merge_ranges([[6, 8], [1, 3], [2, 4], [8, 9]])] == [[1, 4], [6, 9]]"
+      ]
+    }
+  ]
+}

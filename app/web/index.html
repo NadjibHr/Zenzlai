@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Zenzlai</title>
+<link rel="icon" href="icon.ico">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/chat.css">
+<link rel="stylesheet" href="css/setup.css">
+</head>
+<body data-view="boot">
+
+<!-- ============ first-run setup wizard ============ -->
+<section class="wizard" id="wizard" aria-label="Setup" hidden>
+  <header class="wz-top">
+    <div class="brand">Zenzlai <small>Setup</small></div>
+    <ol class="stepper" id="stepper" aria-label="Setup steps"></ol>
+    <p class="wz-offline">Nothing leaves this computer, except the downloads you choose.</p>
+  </header>
+  <div class="wz-scroll" id="wzScroll">
+    <div class="wz-col" id="wzBody" tabindex="-1" aria-live="polite"></div>
+    <footer class="made">Made by Zenzlawi</footer>
+  </div>
+</section>
+
+<!-- ============ chat and Models page ============ -->
+<div class="shell" id="shell" hidden>
+<aside class="rail" aria-label="Controls">
+  <div class="brand">Zenzlai <small>127.0.0.1</small></div>
+
+  <svg class="orbit" id="orbit" viewBox="0 0 200 200" role="img" aria-labelledby="orbitTitle">
+    <title id="orbitTitle">No model loaded</title>
+    <circle class="pulse" cx="100" cy="100" r="78" style="--reach:.34"/>
+    <circle class="pulse" cx="100" cy="100" r="78" style="--reach:.16"/>
+    <g class="deco spin-a" stroke-width="1" id="orbitTicks"></g>
+    <g class="deco spin-b"><circle cx="100" cy="100" r="62" stroke-width="5" stroke-dasharray="46 20 8 20" opacity=".55"/></g>
+    <g class="deco spin-c"><circle cx="100" cy="100" r="52" stroke-width="1" stroke-dasharray="2 6"/><path d="M100 48a52 52 0 0 1 45 26" stroke="#fff" stroke-width="2"/></g>
+    <circle class="ring" cx="100" cy="100" r="78"/>
+    <circle class="ring-inner" cx="100" cy="100" r="43"/>
+    <g id="stations"></g>
+    <g class="craft"><path d="M72 27.2a78 78 0 0 1 28-5.2"/><circle cx="100" cy="22" r="5"/></g>
+    <text class="core-name" id="coreName" x="100" y="100">STANDBY</text>
+    <text class="core-state" id="coreState" x="100" y="116">NO MODEL</text>
+  </svg>
+  <p class="dock-state" id="dockState"></p>
+
+  <nav class="nav" aria-label="Pages">
+    <a class="nav-item" id="navChat" href="#/chat"><span class="dot"></span><b>Chat</b></a>
+    <a class="nav-item" id="navModels" href="#/models"><span class="dot"></span><b>Models</b></a>
+  </nav>
+
+  <div class="chat-rail" id="chatRail">
+    <fieldset>
+      <legend>Model</legend>
+      <div class="models" id="models"></div>
+    </fieldset>
+    <label class="switch" id="uncensoredRow"><input type="checkbox" id="uncensored"> Let Auto pick uncensored models</label>
+  </div>
+
+  <div class="voice-box">
+    <label class="switch cyan"><input type="checkbox" id="voiceSwitch" aria-describedby="voiceHint"> <span>Voice</span></label>
+    <p class="voice-hint" id="voiceHint"></p>
+  </div>
+
+  <div class="rail-actions">
+    <button class="btn btn-rail" id="newBtn" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>New conversation</button>
+    <button class="btn btn-rail" id="stopModelBtn" type="button" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v9"/><path d="M6.3 7.2a8 8 0 1 0 11.4 0"/></svg>Unload model</button>
+    <p class="offline">Nothing leaves this computer</p>
+    <p class="made">Made by Zenzlawi</p>
+  </div>
+</aside>
+
+<main>
+  <header class="strip"><span><i class="led" id="led"></i><b id="stripState">Standby</b></span><span>Model <b id="stripModel">none</b></span><span id="stripModeWrap">Mode <b id="stripMode">auto</b></span><span id="stripBusy"></span><span>Offline link</span></header>
+
+  <!-- chat -->
+  <section class="chat-view" id="chatView">
+    <section class="thread" id="thread" aria-live="polite" aria-label="Conversation">
+      <div class="col" id="messages">
+        <div class="empty" id="empty">
+          <svg class="reticle" id="reticle" viewBox="0 0 400 400" aria-hidden="true"></svg>
+          <h1>System ready</h1>
+          <ul>
+            <li id="tipVoice"><b>Voice</b>Press the microphone, speak French or English, press it again. Your words arrive in the box in English.</li>
+            <li><b>Text</b>Type and press Enter. The picture button adds a schematic, screenshot or photo.</li>
+            <li><b>Model</b>Auto picks one model from your first prompt. Choose one yourself in the model list at any time.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="composer">
+      <div class="col">
+        <div class="attached" id="attached" hidden><span id="attachedThumb"></span><span id="attachedName"></span><button type="button" id="detach">Remove</button></div>
+        <canvas class="wave" id="wave" width="1200" height="96" hidden></canvas>
+        <div class="bar" id="bar">
+          <div class="field">
+            <button class="icon-btn" id="attach" type="button" aria-label="Attach a picture" title="Attach a picture">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m5 17 4.5-4 3.5 3 2.5-2 3.5 3"/></svg></button>
+            <textarea id="input" rows="1" placeholder="Ask anything" aria-label="Your prompt"></textarea>
+            <button class="icon-btn send" id="send" type="button" aria-label="Send" title="Send" disabled>
+              <svg id="sendIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+          </div>
+          <button class="mic" id="mic" type="button" aria-label="Start recording" title="Speak your prompt" hidden>
+            <svg id="micIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+          </button>
+        </div>
+        <p class="hint" id="hint" role="status"></p>
+        <input type="file" id="file" accept="image/png,image/jpeg" hidden>
+      </div>
+    </section>
+  </section>
+
+  <!-- Models page -->
+  <section class="models-view" id="modelsView" hidden>
+    <div class="mv-scroll">
+      <div class="mv-col" id="modelsBody"></div>
+    </div>
+  </section>
+</main>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<noscript><p style="padding:2rem;color:#dcf6fb">This page needs JavaScript. It runs only on this computer.</p></noscript>
+
+<script src="js/core.js"></script>
+<script src="js/catalog.js"></script>
+<script src="js/wizard.js"></script>
+<script src="js/chat.js"></script>
+<script src="js/models.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
