@@ -1,0 +1,12 @@
+# Line endings each system needs, whatever the computer that downloads the files
+*.cmd      text eol=crlf
+*.command  text eol=lf
+*.py       text eol=lf
+*.json     text eol=lf
+*.html     text eol=lf
+*.css      text eol=lf
+*.js       text eol=lf
+*.txt      text eol=crlf
+*.md       text eol=lf
+*.ico      binary
+requirements.txt text eol=lf
