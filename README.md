@@ -1,11 +1,23 @@
 # Zenzlai
 
-A tool that helps you pick, optimize and run AI locally.
+Local AI for lazy people: it picks, downloads and tunes the engine and models your computer needs, so you don't have to.
 
-Zenzlai looks at your computer, shows which models will run well on it, downloads the ones you pick, and tunes each one for your machine. Then you chat with them in your web browser. Nothing you type is sent to the internet.
+Running AI on your own computer normally means days of homework: working out which models fit your memory, finding the right engine for your graphics card, and trying command-line settings until it stops crashing and runs at a decent speed. Zenzlai does that part for you.
+
+**You do three things:** double-click the installer, tick the models you want, wait for the downloads.
+
+**Zenzlai does the rest:**
+
+- checks your computer and tells you which models will run well on it, and which won't
+- downloads the right engine for your hardware and the models you ticked
+- tries different settings on each model and keeps the fastest ones that stay stable
+- tests how good each model really is, so you don't have to take anyone's word for it
+- opens a chat in your web browser and picks the right model for each question
+
+Nothing you type is sent to the internet.
 
 - Works on **Windows 10/11** (64-bit) and on **Macs with an Apple chip** (M1 or newer, macOS 13 or later)
-- No account, no subscription, works offline once installed
+- No account, no subscription, no terminal commands on Windows (one on a Mac), works offline once installed
 
 ## What this tool does
 
