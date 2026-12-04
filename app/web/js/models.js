@@ -42,6 +42,13 @@
     return v ? { quant: v.quant, bytes: v.size_bytes + ((v.mmproj || {}).size_bytes || 0) } : { quant: m.variant_id || "", bytes: 0 };
   }
 
+  // The only outside address in the app. Opening it sends nothing: the person writes and posts the report themselves.
+  const ISSUES = "https://github.com/NadjibHr/Zenzlai/issues/new?title=" + encodeURIComponent("Problem: ") + "&body=" +
+    encodeURIComponent(["What I was doing:", "", "What happened:", "", "What I expected:", "", "Please attach the file zenzlai-report.txt that was just saved to your Downloads folder (drag it into this box). It has no conversations in it.", ""].join(String.fromCharCode(10)));
+  function reportProblem() {
+    window.open(ISSUES, "_blank", "noopener");   // first, while the click still counts, or the browser blocks the new tab
+    exportReport();
+  }
   async function exportReport() {
     try {
       const r = await fetch("/api/report");
@@ -58,7 +65,9 @@
     const b = LA.clear(root());
     M.built = true;
     b.append(h("div", { class: "mv-head" }, h("h1", { text: "Models" }),
-      h("div", { class: "spacer" }, h("button", { class: "btn", type: "button", onclick: exportReport, title: "Saves a text file about this computer and your settings. It never contains your conversations." }, "Export report"))));
+      h("div", { class: "spacer" },
+        h("button", { class: "btn quiet", type: "button", onclick: reportProblem, title: "Saves the report file, then opens the Zenzlai problems page on GitHub in a new tab. Nothing is sent unless you post it there." }, "Report a problem"),
+        h("button", { class: "btn", type: "button", onclick: exportReport, title: "Saves a text file about this computer and your settings. It never contains your conversations." }, "Export report"))));
     b.append(h("section", { id: "mvProgress", "aria-label": "Work in progress" }));
     b.append(h("section", { id: "mvPrompts", "aria-label": "Optimise new models", "aria-live": "polite" }));
     b.append(h("section", { id: "mvInstalled", "aria-label": "Installed models" }));
