@@ -1,6 +1,6 @@
 # Zenzlai
 
-Local AI for lazy people: it picks, downloads and tunes the engine and models your computer needs, so you don't have to.
+A tool for the lazy: it picks, downloads and tunes the AI models your computer can handle locally, so you don't have to.
 
 Running AI on your own computer normally means days of homework: working out which models fit your memory, finding the right engine for your graphics card, and trying command-line settings until it stops crashing and runs at a decent speed. Zenzlai does that part for you.
 
