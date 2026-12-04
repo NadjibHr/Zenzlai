@@ -109,6 +109,10 @@ To stop Zenzlai, close that window. This stops the AI model and frees the memory
 
 **By hand**, if Uninstall does not work: stop Zenzlai, then delete the Zenzlai folder and the folder where the models are stored. By default that is `Zenzlai-data` in your personal folder; if you chose another folder during setup, delete that one instead. On Windows, also delete the Zenzlai icon from your Desktop.
 
+## If something goes wrong
+
+Open the **Models** page and click **Report a problem**. It saves a report file about your computer and settings (no conversations) and opens the problems page of this project. Say what you were doing and attach the file. Nothing is sent unless you post it, and what you post there is public.
+
 ## What you need
 
 - About 2 GB of free disk space for the program, plus the models you choose (from about 2 GB up to 40 GB each; the setup shows exact sizes)
