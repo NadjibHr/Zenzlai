@@ -51,6 +51,7 @@ Nothing you type is sent to the internet.
 
 - Picks the right model for each new conversation from your first message (code, reasoning, chat, pictures), or you choose one yourself
 - Voice input: speak your prompt in French or English; it can be switched off at any time
+- A **Thinking** setting for models that think before answering: **Off** answers at once, **Short** (the default) thinks briefly, **Long** thinks at length for hard problems. Your choice is remembered.
 - Attach a picture (schematic, screenshot, photo) for models that read images
 - One model is loaded at a time; closing the window stops it and frees the memory
 
