@@ -141,15 +141,51 @@ def installed_models(s=None):
         meas = e.get("measured") or {}
         q = e.get("quality")
         cm = known.get(mid) or {}
+        thinks = bool(cm.get("thinking", True))
         out.append({"model_id": mid, "name": cm.get("name") or mid, "roles": e.get("roles") or [],
                     "custom": catalogue.is_custom(cm), "repo": ((cm.get("source") or {}).get("repo") if catalogue.is_custom(cm) else None),
                     "uncensored": bool(e.get("uncensored")), "vision": bool(e.get("vision")),
+                    "thinking": thinks,
+                    "thinking_caps": {c: thinking_fields(e, True, c)["thinking_budget_tokens"] for c in THINKING_CAPS} if thinks else None,
                     "tuned": bool(e.get("tuned")), "ctx": e.get("ctx"), "gen_tps": meas.get("gen_tps"),
                     "quality": q if isinstance(q, dict) and q else None,
                     # extras used by the Models page
                     "variant_id": e.get("variant_id"), "prompt_tps": meas.get("prompt_tps"), "load_s": meas.get("load_s"),
                     "quiz_tests": {"offered": quiz.offered_tests(e), "default": quiz.default_tests(e)}})
     return out
+
+
+THINKING_CAPS = {"short": 4096, "long": 16384}     # thinking tokens per answer for the chat's Thinking choice
+
+
+def thinking_fields(entry, can_think, choice):
+    """Engine fields for the chat's Thinking choice (off, short, long; anything else is short)."""
+    if not can_think:
+        return {}
+    if choice == "off":
+        return {"reasoning_effort": "none", "chat_template_kwargs": {"enable_thinking": False}}   # two switches: templates differ in which one they read
+    cap = THINKING_CAPS["long" if choice == "long" else "short"]
+    args = [str(a) for a in entry.get("args") or []]
+    if choice != "long" and "--reasoning-budget" in args:
+        try:
+            own = int(args[args.index("--reasoning-budget") + 1])
+        except (IndexError, ValueError):
+            own = 0
+        if own > 0:                                   # small models are started with a lower cap because they think forever
+            cap = min(cap, own)
+    try:
+        ctx = int(entry.get("ctx") or 8192)
+    except (TypeError, ValueError):
+        ctx = 8192
+    cap = min(cap, ctx // 2)                          # the other half of the memory window stays for the conversation and the answer
+    return {"thinking_budget_tokens": max(1, cap)}
+
+
+def can_think(mid):
+    try:
+        return bool((model_by_id(catalog(), mid) or {}).get("thinking", True))
+    except ApiError:
+        return True
 
 
 def engine_present(s):
@@ -229,6 +265,7 @@ def state_payload():
         "voice": {"installed": bool(v.get("installed")), "enabled": bool(v.get("enabled", True)), "loaded": chat.is_loaded(),
                   "id": v.get("id")},
         "installed": models,
+        "thinking_caps": THINKING_CAPS,
         "busy": busy_state(),
         "warnings": paths.warnings(),
     }
@@ -846,7 +883,7 @@ class Handler(BaseHTTPRequestHandler):
         if runner.running() != mid:
             return self.send_json({"error": "That model is not loaded. Load it first."}, 409)
         payload = json.dumps({"model": entry.get("alias") or mid, "messages": q.get("messages") or [], "stream": True,
-                              "timings_per_token": True}).encode("utf-8")
+                              "timings_per_token": True, **thinking_fields(entry, can_think(mid), q.get("thinking"))}).encode("utf-8")
         req = urllib.request.Request(runner.base_url() + "/v1/chat/completions", payload, {"Content-Type": "application/json"})
         try:
             upstream = urllib.request.urlopen(req, timeout=1800)
