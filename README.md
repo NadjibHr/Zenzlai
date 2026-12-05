@@ -63,7 +63,11 @@ Nothing you type is sent to the internet.
 - Its **instructions** tell the model how to work there, for example what the project is about or how to answer
 - Its **memory** is a list of short notes that you write yourself; they are sent with every message
 - It can have a folder on your computer. **Attach a file** lists the text files in that folder, and the ones you pick are added to your message (up to 5 at a time)
-- Zenzlai reads only the files you attach. To show the list, it looks at file names and sizes, and at the first lines of files whose name has no type (such as README). It never creates, changes or deletes anything in the folder.
+- To show the list, Zenzlai looks at file names and sizes, and at the first lines of files whose name has no type (such as README). Unless you switch on the setting below, it reads only the files you attach and never changes the folder.
+- **Let the model read and change files in this folder** (off until you switch it on): the model can then list, read and search the text files of the folder by itself while it answers. Each thing it does shows as a short line in the conversation.
+- Every change needs your approval: when the model wants to create or change a file, it shows you the change first, and nothing is saved until you press **Apply**. **Refuse** tells the model no. After **Apply**, **Undo** puts things back as they were, as long as nothing else changed the file.
+- The model never deletes files, never runs programs and never leaves the folder. Hidden files and folders such as `.git` or `node_modules` are left alone. Choosing another folder switches the setting off.
+- Whether this works depends on the model. Small models often cannot manage it; Zenzlai then tells you, and you can attach files instead or choose a larger model.
 
 **Stays private**
 
@@ -80,7 +84,7 @@ Nothing you type is sent to the internet.
 - **It does not make a model smarter.** A small model that fits a modest computer answers less well than a large one. The quality test shows you how well, roughly.
 - **It does not make your computer faster.** Optimizing finds the best settings for the hardware you have; it cannot add memory or a graphics card.
 - **It does not connect to online AI services.** No account with any online assistant is used, and there is no cloud fallback when a local model is too slow.
-- **It does not search the internet or open links** for the models. They only know what they were trained on and what you type or attach.
+- **It does not search the internet or open links** for the models. They only know what they were trained on, what you type or attach and, if you allow it, the files in an environment's folder.
 - **It does not keep your conversations.** A conversation lives in the browser tab and is gone when you close it. There is no history to come back to.
 - **It does not guarantee the answers.** Local models make mistakes and can state wrong things with confidence. Check anything that matters.
 - **It does not vouch for the models.** They come from Hugging Face and are made by other people. "Uncensored" and quality claims are their authors' claims.
