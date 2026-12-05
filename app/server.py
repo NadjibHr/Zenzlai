@@ -174,12 +174,69 @@ def thinking_fields(entry, can_think, choice):
             own = 0
         if own > 0:                                   # small models are started with a lower cap because they think forever
             cap = min(cap, own)
-    try:
-        ctx = int(entry.get("ctx") or 8192)
-    except (TypeError, ValueError):
-        ctx = 8192
-    cap = min(cap, ctx // 2)                          # the other half of the memory window stays for the conversation and the answer
+    cap = min(cap, ctx_of(entry) // 2)                # the other half of the memory window stays for the conversation and the answer
     return {"thinking_budget_tokens": max(1, cap)}
+
+
+def ctx_of(entry):
+    try:
+        return int(entry.get("ctx") or 8192)
+    except (TypeError, ValueError):
+        return 8192
+
+
+# ------------------------------------------------------------------ the model's file actions in the chat (see environments.py)
+
+TOOL_CALLS_MAX, BAD_CALLS_MAX = 25, 3
+MSG_NO_FILES = "This model cannot work with files by itself. Attach files instead, or choose another model."
+MSG_TOO_MANY = (f"The model used {TOOL_CALLS_MAX} file actions for this message, so it was stopped. "
+                "Send another message to let it go on.")
+MSG_REFUSED_PICTURE = "The model did not accept the request. If a picture was attached, this model may not read pictures."
+MSG_REFUSED_FULL = ("The model did not accept the request. Its memory may be full: compact the conversation or start a new one. "
+                    "If it keeps happening, this model may not work with files by itself: attach files instead.")
+CUT_MARK = "\n[cut: file too long for the model's memory]"
+
+
+def has_picture(messages):
+    return any(isinstance(m, dict) and isinstance(m.get("content"), list) and "image_url" in json.dumps(m["content"]) for m in messages)
+
+
+def _error_text(e):
+    try:
+        return e.read(4000).decode("utf-8", "replace")
+    except Exception:
+        return ""
+
+
+def cut(text, limit):
+    return text if len(text) <= limit else text[:max(0, limit - len(CUT_MARK))] + CUT_MARK
+
+
+def tool_calls_used(messages):
+    """File actions since the person's last message: counted from the conversation itself, so nothing is kept between requests."""
+    last = max((i for i, m in enumerate(messages) if isinstance(m, dict) and m.get("role") == "user"), default=-1)
+    return sum(1 for m in messages[last + 1:] if isinstance(m, dict) and m.get("role") == "tool")
+
+
+def flatten_tools(messages):
+    """Tool calls and their results as plain text, for a request without tools (switched off, or the summary of Compact)."""
+    if not any(isinstance(m, dict) and (m.get("role") == "tool" or m.get("tool_calls")) for m in messages):
+        return messages
+    out = []
+    for m in messages:
+        if isinstance(m, dict) and m.get("role") == "tool":
+            m = {"role": "user", "content": "Result of a file action:\n" + str(m.get("content") or "")}
+        elif isinstance(m, dict) and m.get("tool_calls"):
+            calls = [c.get("function") or {} for c in m["tool_calls"] if isinstance(c, dict)]
+            said = [m.get("content") or ""] + [f"[file action: {f.get('name')} {f.get('arguments')}]" for f in calls if isinstance(f, dict)]
+            m = {"role": "assistant", "content": "\n".join(s for s in said if s)}
+        prev = out[-1] if out else None
+        if (isinstance(prev, dict) and isinstance(m, dict) and prev.get("role") == m.get("role")
+                and isinstance(prev.get("content"), str) and isinstance(m.get("content"), str)):
+            out[-1] = dict(prev, content=prev["content"] + "\n\n" + m["content"])     # two in a row from the same side read as one
+        else:
+            out.append(m)
+    return out
 
 
 def can_think(mid):
@@ -882,6 +939,10 @@ class Handler(BaseHTTPRequestHandler):
                 out = env_call(environments.list_files, body.get("id"))
             elif path == "/api/envs/file":
                 out = env_call(environments.read_file, body.get("id"), body.get("path"))
+            elif path == "/api/envs/apply":            # the person pressed Apply on a change the model asked for
+                out = env_call(environments.apply_change, body.get("id"), body.get("name"), body.get("arguments"), body.get("expect"))
+            elif path == "/api/envs/undo":
+                out = env_call(environments.undo_change, body.get("id"), body.get("token"))
             else:
                 return self.send_json({"error": "not found"}, 404)
             self.send_json(out)
@@ -897,6 +958,9 @@ class Handler(BaseHTTPRequestHandler):
                 pass
 
     def chat_stream(self, q):
+        """Relays the engine's answer. With file actions on, it also runs the model's reading actions and asks the engine
+        again, until the model answers in text, asks for a change (the page then shows Apply / Refuse and sends the
+        conversation again) or reaches a limit. Its own lines in the stream are `data: {"zenzlai": {...}}`."""
         mid = q.get("model_id")
         entry = (settings().get("models") or {}).get(mid)
         if not entry:
@@ -905,34 +969,119 @@ class Handler(BaseHTTPRequestHandler):
         if runner.running() != mid:
             return self.send_json({"error": "That model is not loaded. Load it first."}, 409)
         # the environment's text is read here, never taken from the page; the server is the only source of system messages
-        system = env_call(environments.system_message, q.get("environment"))
+        env_id = q.get("environment")
+        system = env_call(environments.system_message, env_id)
+        tools = q.get("tools") is not False and env_call(environments.tools_on, env_id)   # Compact asks without them
         messages = [m for m in (q.get("messages") if isinstance(q.get("messages"), list) else [])
                     if not (isinstance(m, dict) and m.get("role") == "system")]
+        if not tools:
+            messages = flatten_tools(messages)
         if system:
             messages.insert(0, {"role": "system", "content": system})
-        payload = json.dumps({"model": entry.get("alias") or mid, "messages": messages, "stream": True,
-                              "timings_per_token": True, "stream_options": {"include_usage": True},   # token counts for the info panel
-                              **thinking_fields(entry, can_think(mid), q.get("thinking"))}).encode("utf-8")
-        req = urllib.request.Request(runner.base_url() + "/v1/chat/completions", payload, {"Content-Type": "application/json"})
+        base = {"model": entry.get("alias") or mid, "stream": True,
+                "timings_per_token": True, "stream_options": {"include_usage": True},   # token counts for the info panel
+                **thinking_fields(entry, can_think(mid), q.get("thinking"))}
+        if tools:
+            base["tools"] = environments.TOOLS
+        used = tool_calls_used(messages)
+        cap = ctx_of(entry) * 4 // 2              # half the memory window, at the page's rough 4 characters per token
+        started, bad = False, 0
         try:
-            upstream = urllib.request.urlopen(req, timeout=1800)
-        except urllib.error.HTTPError as e:
-            note_error(f"engine refused the request: HTTP {e.code}")
-            return self.send_json({"error": "The model did not accept the request. If a picture was attached, this model may not read pictures."}, 502)
-        except Exception as e:
-            note_error(f"engine unreachable: {type(e).__name__}: {e}")
-            return self.send_json({"error": "The model stopped responding. Load it again and retry."}, 502)
-        self.send_response(200)
-        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        try:
-            with upstream:
-                for raw in upstream:
-                    self.wfile.write(raw)
-                    self.wfile.flush()
+            while True:
+                req = urllib.request.Request(runner.base_url() + "/v1/chat/completions",
+                                             json.dumps(dict(base, messages=messages)).encode("utf-8"), {"Content-Type": "application/json"})
+                try:
+                    upstream = urllib.request.urlopen(req, timeout=1800)
+                except Exception as e:
+                    refused = isinstance(e, urllib.error.HTTPError)
+                    note_error(f"engine refused the request: HTTP {e.code}" if refused else f"engine unreachable: {type(e).__name__}: {e}")
+                    msg = "The model stopped responding. Load it again and retry."
+                    if refused:      # only a refusal about tools or the template means the model cannot work with files
+                        about_tools = re.search(r"tool|jinja|template", _error_text(e), re.I)
+                        msg = (MSG_REFUSED_PICTURE if not tools or has_picture(messages)
+                               else MSG_NO_FILES if about_tools else MSG_REFUSED_FULL)
+                    return self.event(error=msg) if started else self.send_json({"error": msg}, 502)
+                if not started:
+                    started = True
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                with upstream:
+                    text, calls = self.relay(upstream)
+                if not tools or not calls:
+                    return
+                said = {"role": "assistant", "content": text or None, "tool_calls": calls}
+                messages.append(said)
+                self.event(add=[said])
+                pending, over = [], False
+                for c in calls:
+                    if used >= TOOL_CALLS_MAX:
+                        over = True
+                        out = {"text": "Not done: the limit of file actions for one message was reached."}
+                    else:
+                        used += 1
+                        try:
+                            args = json.loads(c["function"]["arguments"] or "{}")
+                            out = environments.tool_call(env_id, c["function"]["name"], args)
+                            bad = 0
+                        except (ValueError, environments.BadCall) as e:
+                            bad += 1
+                            out = {"text": "Error: " + (e.message if isinstance(e, environments.BadCall) else "the arguments are not valid JSON."),
+                                   "line": "The model's file request was not understood"}
+                        except environments.EnvError as e:      # the environment itself went away
+                            out = {"text": "Error: " + e.message}
+                    if "pending" in out:
+                        pending.append(dict(out["pending"], call_id=c["id"], name=c["function"]["name"], arguments=args))
+                        continue
+                    result = {"role": "tool", "tool_call_id": c["id"], "content": cut(out["text"], cap)}
+                    messages.append(result)
+                    self.event(add=[result], line=out.get("line"))
+                if pending:
+                    return self.event(approve=pending)
+                if over:
+                    return self.event(end=MSG_TOO_MANY)
+                if bad >= BAD_CALLS_MAX:
+                    return self.event(end=MSG_NO_FILES)
         except (BrokenPipeError, ConnectionResetError, OSError):
-            pass                                    # the page pressed Stop: closing upstream stops the engine's answer
+            pass                                    # the page pressed Stop: closing upstream stops the engine's answer, and the loop
+
+    def event(self, **kw):
+        self.wfile.write(b"data: " + json.dumps({"zenzlai": kw}).encode("utf-8") + b"\n\n")
+        self.wfile.flush()
+
+    def relay(self, upstream):
+        """Pass the engine's lines on as they come; collect the answer text and the tool calls (streamed in pieces, by index)."""
+        text, calls = [], {}
+        for raw in upstream:
+            self.wfile.write(raw)
+            self.wfile.flush()
+            if not raw.startswith(b"data:"):
+                continue
+            try:
+                j = json.loads(raw[5:])
+                d = j["choices"][0]["delta"]
+            except (ValueError, LookupError, TypeError):
+                continue
+            if not isinstance(d, dict):
+                continue
+            if isinstance(d.get("content"), str):
+                text.append(d["content"])
+            for tc in d.get("tool_calls") or []:
+                if not isinstance(tc, dict):
+                    continue
+                i = tc.get("index") if isinstance(tc.get("index"), int) else 0
+                c = calls.setdefault(i, {"id": "", "type": "function", "function": {"name": "", "arguments": ""}})
+                if isinstance(tc.get("id"), str) and tc["id"]:
+                    c["id"] = tc["id"]
+                fn = tc.get("function") if isinstance(tc.get("function"), dict) else {}
+                for k in ("name", "arguments"):
+                    if isinstance(fn.get(k), str):
+                        c["function"][k] += fn[k]
+        out = [calls[i] for i in sorted(calls)]
+        for c in out:
+            c["id"] = c["id"] or "call_" + os.urandom(6).hex()     # each result must name its call
+        return "".join(text), out
 
 
 # ------------------------------------------------------------------ start / stop

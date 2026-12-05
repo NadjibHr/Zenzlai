@@ -148,7 +148,7 @@
     const cap = m && m.thinking_caps ? m.thinking_caps[S.think] : null;
     $("infoThinkSet").textContent = !m ? "-" : m.thinking === false ? "No thinking mode" : S.think === "off" ? "Off"
       : (S.think === "long" ? "Long" : "Short") + (num(cap) ? `, up to ${fmtN(cap)} tokens` : "");
-    $("infoMsgs").textContent = fmtN(S.history.length);
+    $("infoMsgs").textContent = fmtN(S.history.filter((m) => m.role === "user" || (m.role === "assistant" && !m.tool_calls)).length);   // the model's file actions are not messages
     $("infoTotal").textContent = fmtN(S.written);
     paintCompact();
   }
@@ -166,7 +166,7 @@
   }
 
   /* ---------- environments: instructions, memory and a folder (the server builds the system message) ---------- */
-  const E = { list: [], chips: [], files: null };
+  const E = { list: [], chips: [], files: null, toolsBusy: false };
   S.env = LA.store.get("la.env") || "";
   const envNow = () => E.list.find((x) => x.id === S.env) || null;
   const shortPath = (p) => (p.length > 30 ? p.slice(0, 12) + "…" + p.slice(-17) : p);
@@ -182,6 +182,7 @@
     E.chips = []; paintChips(); closePick(false); paintEnv();          // chips came from the other environment's folder
   }
   function keepEnv(env) { const i = E.list.findIndex((x) => x.id === env.id); if (i < 0) E.list.push(env); else E.list[i] = env; }
+  const TOOLS_NOTE = "The model can read and search the text files in this folder. It asks before every change. It cannot delete files or run programs.";
   function paintEnv() {
     const e = envNow(), sel = $("envSelect");
     LA.clear(sel).append(h("option", { value: "", text: "No environment" }), ...E.list.map((x) => h("option", { value: x.id, text: x.name })));
@@ -194,7 +195,20 @@
       $("envMem").textContent = !e.memory.length ? "None" : e.memory.length === 1 ? "1 note" : `${e.memory.length} notes`;
     }
     $("fileRow").hidden = !(e && e.folder);
+    $("envToolsRow").hidden = !e || editing();
+    if (e) {
+      $("envTools").checked = !!e.tools; $("envTools").disabled = !e.folder || E.toolsBusy;
+      $("envToolsNote").textContent = (e.folder ? "" : "Choose a folder first. ") + TOOLS_NOTE;
+    }
   }
+  $("envTools").addEventListener("change", async () => {
+    const want = $("envTools").checked; E.toolsBusy = true; paintEnv();
+    try {
+      keepEnv(await update({ tools: want }));
+      envMsg(want ? "The model can now read the files in this folder. You approve every change." : "The model can no longer read or change the files in this folder.");
+    } catch (e) { envMsg(e.message, true); }
+    E.toolsBusy = false; paintEnv(); $("envTools").focus();
+  });
   function showPanel(label, nodes, onEscape) {
     envMsg("");
     const panel = LA.clear($("envPanel"));
@@ -230,7 +244,7 @@
   }
   function editFolder() {
     const input = h("input", { type: "text", id: "envFolderInput", autocomplete: "off", spellcheck: "false", value: envNow().folder, "aria-describedby": "envFolderNote" });
-    const note = h("p", { class: "env-msg", id: "envFolderNote", text: "Type or paste the full path of a folder that already exists. Leave it empty for no folder. Zenzlai only reads the files you attach from it and never changes the folder." });
+    const note = h("p", { class: "env-msg", id: "envFolderNote", text: "Type or paste the full path of a folder that already exists. Leave it empty for no folder. Zenzlai reads only the files you attach, unless you let the model read and change files there. Choosing another folder turns that off." });
     onEnter(input, openEditor("Folder", [field("envFolderInput", "Folder", input, note)],
       async () => { const env = await update({ folder: input.value.trim() }); E.chips = []; paintChips(); closePick(false); return env; }, "envFolderEdit"));   // chips came from the old folder
   }
@@ -391,7 +405,7 @@
     const image = S.image, files = E.chips; S.busy = true; hint("");
     $("input").value = ""; autoGrow(); clearImage(); E.chips = []; paintChips(); const userEl = addUser(text, image, files.map((f) => f.path));
     setSend(true);
-    let ai = null, details = null; const acc = { out: "" };
+    let ai = null, details = null; const acc = { out: "" }, env = S.env || null;
     try {
       let id = S.mode !== "auto" ? S.mode : S.convKey;
       if (!id || (image && !vision(id))) {
@@ -410,20 +424,28 @@
       const full = files.map(fileBlock).join("") + text;
       S.history.push({ role: "user", content: image ? [{ type: "image_url", image_url: { url: image } }, { type: "text", text: full }] : full });
       ai = addAi();
-      const answer = await stream(id, ai, acc);
-      S.history.push({ role: "assistant", content: answer });
+      let r = await stream(id, ai, acc);
+      while (r.pending) {                              // the model asks to change files: the person decides, then the model goes on
+        for (const p of r.pending) S.history.push({ role: "tool", tool_call_id: p.call_id, content: await decide(p, env) });
+        hint("");
+        if (S.abort.signal.aborted) throw Object.assign(new Error("Stopped"), { name: "AbortError" });
+        r = await stream(id, addAi(), acc);
+      }
+      if (r.end) notice(r.end, false, true);
+      else S.history.push({ role: "assistant", content: r.text });
       keepStats(acc.st);
     } catch (e) {
       details = e.details;
-      const partial = acc.out.trim();
-      if (ai && partial) {
+      closeCalls("Not done: the answer was stopped first. Nothing was changed.");
+      const partial = acc.out.trim(), el = acc.el;
+      if (el && partial) {
         // Stop (or a dropped connection) after some text: keep the question and what was shown, so "continue" has a thread to follow
-        const t = ai.querySelector(".thinking"); if (t) t.remove();
-        ai.querySelector(".stamp").textContent = e.name === "AbortError" ? "Stopped" : "Interrupted";
+        const t = el.querySelector(".thinking"); if (t) t.remove();
+        el.querySelector(".stamp").textContent = e.name === "AbortError" ? "Stopped" : "Interrupted";
         S.history.push({ role: "assistant", content: acc.out });
         keepStats(acc.st);
       } else {
-        if (ai) ai.remove();
+        if (el) el.remove();
         if (S.history.length && S.history[S.history.length - 1].role === "user") S.history.pop();
         S.live = null; paintInfo();
         if ((e.status === 409 || e.giveBack) && !ai) {  // refused before anything started (busy server, files too large): give the text and files back
@@ -436,13 +458,28 @@
     } finally { S.busy = false; S.abort = null; setSend(false); updateSend(); LA.paintRail(); $("input").focus(); LA.refresh(); }
   }
   async function stream(id, el, acc, over) {
-    S.abort = new AbortController();
+    if (!S.abort) S.abort = new AbortController();                 // one for the whole answer: file actions and approvals included
+    acc.el = el; acc.out = "";
     const t0 = Date.now();                                          // the wait for the first word counts too
     const r = await fetch("/api/chat", { method: "POST", body: JSON.stringify(Object.assign({ model_id: id, messages: S.history, thinking: S.think, environment: S.env || null }, over)), signal: S.abort.signal });
     if (!r.ok) { const err = new Error((await r.json().catch(() => ({}))).error || "The model did not answer."); err.status = r.status; throw err; }
-    const reader = r.body.getReader(), dec = new TextDecoder(), box = el.querySelector(".text");
-    let buf = "", out = "", speed = 0, started = 0, thought = false;
+    const reader = r.body.getReader(), dec = new TextDecoder(), res = {};
+    let buf = "", out = "", speed = 0, started = 0, thought = false, box = el.querySelector(".text");
     const st = (acc.st = S.live = { id });
+    const own = (z) => {                                            // the server's own lines: file actions, approvals, limits
+      if (z.error) throw new Error(z.error);
+      (z.add || []).forEach((m) => {
+        S.history.push(m);
+        if (!m.tool_calls) return;
+        // what the model wrote before asking stays as its own message; what it writes next gets a new one
+        if (out.trim()) { el = acc.el = addAi(); box = el.querySelector(".text"); }
+        else { const t = el.querySelector(".tlabel"); if (t) t.textContent = "Working with files"; }
+        out = acc.out = ""; thought = false;
+      });
+      if (z.line) el.before(h("p", { class: "tool-line", text: z.line }));
+      if (z.approve) res.pending = z.approve;
+      if (z.end) res.end = z.end;
+    };
     for (;;) {
       let value, done;
       try { ({ value, done } = await reader.read()); } finally { st.secs = (Date.now() - t0) / 1000; }
@@ -453,6 +490,7 @@
         if (!line.startsWith("data:") || line.includes("[DONE]")) continue;
         let j; try { j = JSON.parse(line.slice(5)); } catch { continue; }
         if (!j || typeof j !== "object") continue;
+        if (j.zenzlai) { own(j.zenzlai); paintInfo(); scrollDown(); continue; }
         const t = j.timings || {};
         if (t.predicted_per_second) speed = st.speed = t.predicted_per_second;
         if (num(t.predicted_n)) st.out = t.predicted_n;
@@ -465,10 +503,63 @@
         paintInfo();
       }
     }
+    if ((res.pending || res.end) && !out.trim()) { el.remove(); acc.el = null; return res; }
     if (!out.trim()) throw Object.assign(new Error("The model returned no answer text. It may have used its whole budget thinking; set Thinking to Off or Short and try again, or choose another model."), { empty: true });
     const secs = ((Date.now() - started) / 1000).toFixed(0);
     el.querySelector(".stamp").innerHTML = `<span class="who">${esc(LA.name(id))}</span><span>${speed ? Math.round(speed) + " tokens/s" : ""}</span><span>${secs} s</span>`;
-    return out;
+    res.text = out; return res;
+  }
+
+  /* ---------- changes the model asks for: a card in the thread, nothing written before Apply ---------- */
+  let cards = 0;
+  const nLines = (n) => (n === 1 ? "1 line" : `${n} lines`), lineCount = (s) => nLines(s ? s.replace(/\n$/, "").split("\n").length : 0);
+  const textBox = (label, text) => h("div", { class: "tool-box" }, h("span", { text: label }), h("pre", { tabindex: "0", "aria-label": label, text: text || "(empty)" }));
+  function decide(p, env) {
+    const n = ++cards, title = p.action === "create" ? `New file: ${p.path}` : p.action === "replace" ? `Replace the whole file ${p.path}` : `Change in ${p.path}`;
+    const body = p.action === "edit" ? [textBox("Before", p.old_text), textBox("After", p.new_text)]
+      : p.action === "create" ? [textBox(`New file, ${lineCount(p.content)}`, p.content)]
+        : [textBox(`New content, ${lineCount(p.content)} (the file now has ${nLines(p.old_lines)}, ${kb(p.old_size)})`, p.content)];
+    const apply = h("button", { class: "btn small primary", type: "button" }, "Apply"), refuse = h("button", { class: "btn small", type: "button" }, "Refuse");
+    const note = h("p", { class: "env-msg", role: "status" }), actions = h("div", { class: "env-actions" }, apply, refuse);
+    const card = h("div", { class: "tool-card", role: "group", tabindex: "-1", "aria-labelledby": `tc${n}`, "aria-describedby": `tc${n}d` },
+      h("p", { class: "tool-title", id: `tc${n}`, text: title }), h("p", { id: `tc${n}d`, text: "The model asks to make this change. Nothing is saved until you press Apply." }),
+      ...body, actions, note);
+    $("messages").append(card); scrollDown(); card.focus();
+    hint("The model asks to change a file. Apply or refuse it in the conversation.");
+    return new Promise((done, fail) => {
+      const signal = S.abort.signal;
+      let saving = false;
+      const settle = (text, focus) => { apply.remove(); refuse.remove(); signal.removeEventListener("abort", stop); note.textContent = text; if (focus) card.focus(); };
+      const stop = () => { if (saving) return; settle("Stopped. Nothing was changed."); fail(Object.assign(new Error("Stopped"), { name: "AbortError" })); };   // a save already sent finishes
+      if (signal.aborted) return stop();
+      signal.addEventListener("abort", stop);
+      refuse.addEventListener("click", () => { settle("Refused. Nothing was changed.", true); done("The user refused this change. Nothing was changed."); });
+      apply.addEventListener("click", async () => {
+        saving = true; apply.disabled = refuse.disabled = true; note.textContent = "Saving…";
+        try {
+          const r = await LA.api("/api/envs/apply", { id: env, name: p.name, arguments: p.arguments, expect: p.expect });
+          settle("Saved.", true); offerUndo(actions, note, env, r.undo); done(r.result);
+        } catch (e) { settle(e.message, true); note.classList.add("bad"); done("Error: " + e.message + " Nothing was changed."); }
+      });
+    });
+  }
+  function offerUndo(actions, note, env, token) {
+    // until the page is closed; the server refuses once the file was changed again
+    const undo = h("button", { class: "btn small", type: "button" }, "Undo");
+    undo.addEventListener("click", async () => {
+      undo.disabled = true;
+      try { note.textContent = (await LA.api("/api/envs/undo", { id: env, token })).message; note.classList.remove("bad"); }
+      catch (e) { note.textContent = e.message; note.classList.add("bad"); }
+      undo.remove(); actions.parentElement.focus();
+    });
+    actions.append(undo);
+  }
+  function closeCalls(text) {
+    // every file action the model asked for gets an answer, or the engine refuses the conversation
+    const answered = new Set(S.history.filter((m) => m.role === "tool").map((m) => m.tool_call_id));
+    S.history.filter((m) => m.tool_calls).forEach((m) => m.tool_calls.forEach((c) => {
+      if (!answered.has(c.id)) { S.history.push({ role: "tool", tool_call_id: c.id, content: text }); answered.add(c.id); }
+    }));
   }
   function setSend(streaming) {
     $("send").classList.toggle("stop", streaming); $("send").setAttribute("aria-label", streaming ? "Stop answering" : "Send");
@@ -479,8 +570,8 @@
   /* ---------- compact: the model summarises the conversation, which then continues from the summary and the last exchange ---------- */
   const COMPACT_ASK = "Write a faithful summary of our conversation so far, so that we can continue it from the summary alone. Include the user's goals, the decisions made, important facts, and the names, numbers, code and file names that matter, and say what was being worked on last. No preamble. At most about 400 words.";
   const chatId = () => (S.mode !== "auto" ? S.mode : S.convKey);
-  const flat = (c) => (Array.isArray(c) ? c.map((p) => (p.type === "image_url" ? "[picture]" : p.text || "")).join("\n") : c);   // pictures are not sent again
-  const chars = (list) => list.reduce((n, m) => n + flat(m.content).length, 0);
+  const flat = (c) => (c == null ? "" : Array.isArray(c) ? c.map((p) => (p.type === "image_url" ? "[picture]" : p.text || "")).join("\n") : c);   // pictures are not sent again
+  const chars = (list) => list.reduce((n, m) => n + flat(m.content).length + (m.tool_calls ? JSON.stringify(m.tool_calls).length : 0), 0);   // a file action's text is in its call, not in content
   function paintCompact() {
     const why = S.busy ? "Wait until the model has finished." : S.history.length < 4 ? "Available after two questions and answers."
       : !LA.model(chatId()) ? "Choose a model first." : "";
@@ -496,17 +587,18 @@
     let fail = null;
     try {
       await ensureModel(id);
-      const ask = old.map((m) => ({ role: m.role, content: flat(m.content) })).concat({ role: "user", content: COMPACT_ASK });
-      const summary = (await stream(id, sink, acc, { messages: ask, thinking: "off" })).trim();
-      const [u, a] = old.slice(-2);
-      const next = [{ role: "user", content: "Summary of our conversation so far:\n\n" + summary }, { role: "assistant", content: "Understood. I will continue from this summary." },
-        { role: "user", content: flat(u.content) }, { role: "assistant", content: a.content }];
+      // file actions go as they are: the server turns them into plain text for a request without tools
+      const ask = old.map((m) => Object.assign({}, m, { content: flat(m.content) })).concat({ role: "user", content: COMPACT_ASK });
+      const summary = (await stream(id, sink, acc, { messages: ask, thinking: "off", tools: false })).text.trim();
+      const u = old.map((m) => m.role).lastIndexOf("user"), a = old.slice(u + 1).reverse().find((m) => m.role === "assistant" && !m.tool_calls && m.content);
+      const next = [{ role: "user", content: "Summary of our conversation so far:\n\n" + summary }, { role: "assistant", content: "Understood. I will continue from this summary." }]
+        .concat(a ? [{ role: "user", content: flat(old[u].content) }, { role: "assistant", content: a.content }] : []);   // never a file action without its answer
       if (chars(next) >= chars(old)) fail = { text: "The conversation is already short. Nothing was compacted." };
       else {
         const st = acc.st, out = st.usage && num(st.usage.completion_tokens) ? st.usage.completion_tokens : st.out;
         if (num(out)) S.written += out;
         S.history = next; S.statsFor = id; S.used = Math.ceil(chars(next) / 4); S.est = true;   // the real count comes with the next answer
-        document.querySelectorAll("#messages .msg, #messages .notice, #messages .compact-mark").forEach((e) => e.classList.add("compacted"));
+        document.querySelectorAll("#messages .msg, #messages .notice, #messages .compact-mark, #messages .tool-line, #messages .tool-card").forEach((e) => e.classList.add("compacted"));
         const body = h("div", { class: "text" }); body.innerHTML = md(summary);
         $("messages").append(h("div", { class: "compact-mark" }, h("p", { text: "Conversation compacted. Earlier messages above are summarised for the model." }),
           h("details", null, h("summary", { text: "Show the summary" }), body)));
@@ -588,7 +680,7 @@
     if (S.busy) return; S.history = []; S.convKey = null; LA.rail.picked = null; clearImage(); E.chips = []; paintChips(); closePick(false);
     S.used = null; S.last = null; S.written = 0; S.est = false;
     hint("New conversation. Auto will pick a model again.");
-    document.querySelectorAll("#messages .msg, #messages .notice, #messages .compact-mark").forEach((e) => e.remove()); LA.paintRail(); applyThinking(); paintInfo(); $("input").focus();
+    document.querySelectorAll("#messages .msg, #messages .notice, #messages .compact-mark, #messages .tool-line, #messages .tool-card").forEach((e) => e.remove()); LA.paintRail(); applyThinking(); paintInfo(); $("input").focus();
   });
   $("stopModelBtn").addEventListener("click", async () => {
     $("stopModelBtn").disabled = true;

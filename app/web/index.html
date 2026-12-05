@@ -98,6 +98,10 @@
           <div><dt>Instructions</dt><dd><span id="envInstr">None</span> <button class="btn small quiet" type="button" id="envInstrEdit" aria-label="Edit the instructions">Edit</button></dd></div>
           <div><dt>Memory</dt><dd><span id="envMem">None</span> <button class="btn small quiet" type="button" id="envMemEdit" aria-label="Edit the memory">Edit</button></dd></div>
         </dl>
+        <div class="env-tools" id="envToolsRow" hidden>
+          <label class="switch cyan"><input type="checkbox" id="envTools" aria-describedby="envToolsNote"> <span>Let the model read and change files in this folder</span></label>
+          <p class="env-msg" id="envToolsNote"></p>
+        </div>
         <div class="env-actions" id="envActions">
           <button class="btn small" type="button" id="envNew">New</button>
           <button class="btn small" type="button" id="envRename" hidden>Rename</button>

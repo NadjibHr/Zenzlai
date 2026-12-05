@@ -1,11 +1,17 @@
 """Environments: a name, instructions, memory notes and a folder whose text files can be attached.
 
-Stored as <data root>/environments.json -> {"version": 1, "environments": [{id, name, instructions, memory, folder}]}.
-The folder is only ever read, and only the files the page asks for: Zenzlai never creates, changes or deletes anything in it.
+Stored as <data root>/environments.json -> {"version": 1, "environments": [{id, name, instructions, memory, folder, tools}]}.
+Without `tools` the folder is only ever read, and only the files the page asks for. With `tools` on, the model may list,
+read and search its text files by itself, and write or edit one only after the person pressed Apply. Nothing is ever
+deleted, except a file the model just created when the person presses Undo.
 """
 import codecs
+import hashlib
 import json
 import os
+import stat
+import tempfile
+import threading
 import uuid
 from pathlib import Path
 
@@ -71,7 +77,8 @@ def load():
     if not isinstance(envs, list):
         paths.keep_damaged(f)
         return []
-    return [{k: e[k] for k in ("id", "name", "instructions", "memory", "folder")} for e in envs if _valid(e)]
+    return [dict({k: e[k] for k in ("id", "name", "instructions", "memory", "folder")}, tools=e.get("tools") is True and bool(e["folder"]))
+            for e in envs if _valid(e)]
 
 
 def _save(envs):
@@ -161,6 +168,15 @@ def check_folder(body):
     return str(p)
 
 
+def check_tools(body, folder):
+    v = body.get("tools", False)
+    if not isinstance(v, bool):
+        raise EnvError(MSG_UNCLEAR)
+    if v and not folder:
+        raise EnvError("Choose a folder first. The model can only work with files in a folder.")
+    return v
+
+
 # ------------------------------------------------------------------ create, update, delete
 
 def create(body):
@@ -172,6 +188,7 @@ def create(body):
             raise EnvError(f"You can have at most {ENVS_MAX} environments. Delete one first.")
         e = {"id": uuid.uuid4().hex[:12], "name": check_name(body, envs), "instructions": check_instructions(body),
              "memory": check_memory(body), "folder": check_folder(body)}
+        e["tools"] = check_tools(body, e["folder"])
         _save(envs + [e])
     return e
 
@@ -190,6 +207,10 @@ def update(body):
             new["memory"] = check_memory(body)
         if "folder" in body:
             new["folder"] = check_folder(body)
+            if new["folder"] != e["folder"]:
+                new["tools"] = False                        # permission was given for the old folder, not this one
+        if "tools" in body:
+            new["tools"] = check_tools(body, new["folder"])
         _save([new if o is e else o for o in envs])
     return new
 
@@ -250,7 +271,10 @@ def _looks_like_text(path):
 
 def list_files(env_id):
     """Text files of the environment's folder, folder by folder, at most FILES_MAX. Links are never followed."""
-    root = _root(env_id)
+    return _list(_root(env_id))
+
+
+def _list(root):
     files, seen, full = [], 0, False
     stack = [(str(root), "")]
     while stack and not full:
@@ -289,11 +313,19 @@ def list_files(env_id):
 
 def read_file(env_id, rel):
     """One file's text. `rel` must be a relative path inside the folder, as the listing gives it."""
-    root = _root(env_id)
+    path, data, text = _read(_root(env_id), rel)
+    return {"path": path, "text": text, "size": len(data)}
+
+
+def _bad_path(parts):
+    return any(_bad_part(p) for p in parts) or any(p.lower() in SKIP_DIRS for p in parts[:-1]) or not _text_name(parts[-1])
+
+
+def _read(root, rel):
     if not isinstance(rel, str):
         raise EnvError(MSG_REFUSED)
     parts = rel.split("/")
-    if any(_bad_part(p) for p in parts) or any(p.lower() in SKIP_DIRS for p in parts[:-1]) or not _text_name(parts[-1]):
+    if _bad_path(parts):
         raise EnvError(MSG_REFUSED)
     try:
         target = root.joinpath(*parts).resolve(strict=True)
@@ -301,8 +333,7 @@ def read_file(env_id, rel):
         raise EnvError(MSG_FILE_GONE)
     if not target.is_relative_to(root):                 # a link that leads out of the folder
         raise EnvError(MSG_REFUSED)
-    real = target.relative_to(root).parts               # where it really is: a link or short name must not reach a hidden file
-    if any(_bad_part(p) for p in real) or any(p.lower() in SKIP_DIRS for p in real[:-1]) or not _text_name(real[-1]):
+    if _bad_path(target.relative_to(root).parts):       # where it really is: a link or short name must not reach a hidden file
         raise EnvError(MSG_REFUSED)
     name = parts[-1]
     try:
@@ -318,4 +349,276 @@ def read_file(env_id, rel):
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError:
         raise EnvError(f"{name} is not plain text (UTF-8), so it cannot be attached.")
-    return {"path": "/".join(parts), "text": text, "size": len(data)}
+    return "/".join(parts), data, text
+
+
+# ------------------------------------------------------------------ the model's own file actions (only with `tools` on)
+
+def _tool(name, description, **params):
+    return {"type": "function", "function": {"name": name, "description": description, "parameters": {
+        "type": "object", "properties": {k: {"type": "string", "description": d} for k, d in params.items()}, "required": list(params)}}}
+
+
+_PATH = "Path relative to the folder, with / between folder names, as list_files gives it"
+TOOLS = [                                            # the only place the model's file actions are defined
+    _tool("list_files", "List the text files in the user's folder, with their sizes in bytes."),
+    _tool("read_file", "Read one text file of the folder.", path=_PATH),
+    _tool("search_files", "Find the lines that contain a text (not case-sensitive) in the folder's text files. "
+          "Gives at most 50 matches as path:line: text.", text="The text to look for"),
+    _tool("write_file", "Create a new text file or replace the whole content of a file. The user must approve it first. "
+          "Folders are not created.", path=_PATH, content="The complete new content of the file"),
+    _tool("edit_file", "Replace one exact piece of text in a file. old_text must occur exactly once in the file. "
+          "The user must approve it first.", path=_PATH, old_text="The exact text to replace, copied from the file",
+          new_text="The text to put in its place"),
+]
+READ_TOOLS = {"list_files", "read_file", "search_files"}
+WRITE_TOOLS = {"write_file", "edit_file"}
+MATCHES_MAX, LINE_MAX, UNDO_MAX = 50, 200, 30
+RESERVED = {"CON", "PRN", "AUX", "NUL"} | {f"{d}{i}" for d in ("COM", "LPT") for i in range(1, 10)}   # device names on Windows
+MSG_TOOLS_OFF = "Letting the model read and change files is switched off for this environment."
+MSG_PATH = "This path is not allowed. Use a relative path inside the folder, as list_files gives it, without hidden or skipped folders."
+MSG_SAVE_FILE = "The file could not be saved. Close any program that may be using it and try again."
+MSG_NO_UNDO = "This change can no longer be undone."
+_UNDO, _UNDO_LOCK = {}, threading.Lock()             # token -> (env id, folder, path, previous bytes or None if new, hash of what was written)
+
+
+class BadCall(EnvError):
+    """The model's request itself is unusable (unknown action, missing argument): counted as an invalid call."""
+
+
+def tools_on(env_id):
+    if env_id is None or env_id == "":
+        return False
+    return _find(load(), env_id)["tools"]
+
+
+def _allowed_root(env_id):
+    if not tools_on(env_id):
+        raise EnvError(MSG_TOOLS_OFF)
+    return _root(env_id)
+
+
+def _arg(args, key):
+    v = args.get(key) if isinstance(args, dict) else None
+    if not isinstance(v, str):
+        raise BadCall(f"The argument {key} is missing or is not text.")
+    return v
+
+
+def _short(s, n=80):
+    s = " ".join(str(s).split())
+    return s if len(s) <= n else s[:n - 1] + "…"
+
+
+def _plural(n, word):
+    return f"{n} {word}" + ("" if n == 1 else "es" if word.endswith("ch") else "s")
+
+
+def tool_call(env_id, name, args):
+    """One action asked by the model: {"text", "line"} for the model and the thread, or {"pending": preview} for a change."""
+    if name not in READ_TOOLS | WRITE_TOOLS:
+        raise BadCall(f"There is no action called {_short(name, 40)}. Use list_files, read_file, search_files, write_file or edit_file.")
+    try:
+        root = _allowed_root(env_id)
+    except EnvError as e:
+        return {"text": "Error: " + e.message, "line": "Not done: working with files is switched off"}
+    if name in WRITE_TOOLS:
+        path = _arg(args, "path")
+        try:
+            return {"pending": _change(root, name, args)[3]}
+        except BadCall:
+            raise
+        except EnvError as e:
+            return {"text": "Error: " + e.message, "line": f"Could not change {_short(path)}"}
+    if name == "list_files":
+        r = _list(root)
+        lines = [f"{f['path']} ({f['size']} bytes)" for f in r["files"]]
+        if r["truncated"]:
+            lines.append(f"[only the first {len(r['files'])} files are listed]")
+        return {"text": "\n".join(lines) or "There are no text files in this folder.", "line": f"Listed {_plural(len(r['files']), 'file')}"}
+    if name == "read_file":
+        path = _arg(args, "path")
+        try:
+            text = _read(root, path)[2]
+        except EnvError as e:
+            return {"text": "Error: " + (MSG_PATH if e.message == MSG_REFUSED else e.message), "line": f"Could not read {_short(path)}"}
+        return {"text": text or "(This file is empty.)", "line": f"Read {_short(path)}"}
+    text = _arg(args, "text")
+    if not text.strip():
+        raise BadCall("Give a text to search for.")
+    hits = _search(root, text.casefold())
+    return {"text": "\n".join(hits) + (f"\n[stopped at {MATCHES_MAX} matches]" if len(hits) >= MATCHES_MAX else "") if hits else "No matches.",
+            "line": f'Searched for "{_short(text, 40)}": {_plural(len(hits), "match")}'}
+
+
+def _search(root, needle):
+    """Bounded: only the files the listing gives (no links, nothing hidden or skipped), each read under the same rules."""
+    hits = []
+    for f in _list(root)["files"]:
+        try:
+            text = _read(root, f["path"])[2]
+        except EnvError:
+            continue
+        for n, line in enumerate(text.splitlines(), 1):
+            if needle in line.casefold():
+                hits.append(f"{f['path']}:{n}: {line.strip()[:LINE_MAX]}")
+                if len(hits) >= MATCHES_MAX:
+                    return hits
+    return hits
+
+
+def _target(root, rel):
+    """(path, current bytes or None for a new file) where a change may be written, under the reading rules."""
+    parts = rel.split("/")
+    name = parts[-1]
+    if _bad_path(parts) or name[-1] in ". " or name.split(".")[0].upper() in RESERVED:
+        raise EnvError(MSG_PATH)
+    try:
+        parent = root.joinpath(*parts[:-1]).resolve(strict=True)
+    except (OSError, RuntimeError, ValueError):
+        raise EnvError("The folder for this file does not exist. Folders are not created: use an existing folder.")
+    if not parent.is_dir() or not parent.is_relative_to(root) or _bad_path(parent.relative_to(root).parts + ("x.txt",)):
+        raise EnvError(MSG_PATH)
+    target = parent / name
+    try:
+        st = os.lstat(target)
+    except FileNotFoundError:
+        if os.path.splitext(name)[1].lower() not in TEXT_EXTENSIONS:
+            raise EnvError("A new file needs a name that ends in a text file type, such as .txt, .md or .py.")
+        return target, None
+    except OSError:
+        raise EnvError(MSG_READ)
+    if not stat.S_ISREG(st.st_mode):                     # a link (lstat does not follow it) or a special entry is never written
+        raise EnvError("This path is a link or not a plain file, so it cannot be changed.")
+    rel_real = "/".join(parent.relative_to(root).parts + (name,))
+    try:
+        data = _read(root, rel_real)[1]                  # a file that cannot be read cannot be replaced either
+    except EnvError as e:
+        raise EnvError(MSG_PATH if e.message == MSG_REFUSED else e.message.replace("be attached", "be changed").replace("to attach", "to change"))
+    return target, data
+
+
+def _encode(text, old):
+    """The new bytes, in the style of the file they replace: same line endings, same byte order mark."""
+    if "\x00" in text:
+        raise EnvError("The new content is not plain text.")
+    if old is not None:
+        if b"\r\n" in old:
+            text = text.replace("\r\n", "\n").replace("\n", "\r\n")
+        if old.startswith(codecs.BOM_UTF8):
+            text = "\ufeff" + text
+    try:
+        data = text.encode("utf-8")
+    except UnicodeEncodeError:
+        raise EnvError("The new content is not plain text.")
+    if len(data) > FILE_MAX_BYTES:
+        raise EnvError(f"The new content is larger than {FILE_MAX_BYTES // 1024} KB, which is too large.")
+    return data
+
+
+def _digest(data):
+    return "" if data is None else hashlib.sha256(data).hexdigest()
+
+
+def _change(root, name, args):
+    """(target, current bytes or None, new bytes, preview for the person) for a write_file or edit_file request. Nothing is written here."""
+    path = _arg(args, "path")
+    target, old = _target(root, path)
+    preview = {"path": path, "expect": _digest(old)}
+    if name == "write_file":
+        content = _arg(args, "content")
+        data = _encode(content, old)
+        if old is None:
+            preview.update(action="create", content=content)
+        else:
+            old_text = old.decode("utf-8-sig")
+            preview.update(action="replace", content=content, old_size=len(old), old_lines=len(old_text.splitlines()))
+        return target, old, data, preview
+    find, put = _arg(args, "old_text"), _arg(args, "new_text")
+    if old is None:
+        raise EnvError("This file does not exist. Use write_file to create a new file.")
+    text, find, put = (s.replace("\r\n", "\n") for s in (old.decode("utf-8-sig"), find, put))   # the model usually writes \n
+    if not find:
+        raise EnvError("old_text is empty. Copy the exact text to replace from the file.")
+    i = text.find(find)
+    if i < 0:
+        raise EnvError("old_text was not found in the file. Read the file again and copy the text exactly.")
+    if text.find(find, i + 1) >= 0:
+        raise EnvError("old_text occurs more than once in the file. Include more of the text around it so it occurs only once.")
+    data = _encode(text[:i] + put + text[i + len(find):], old)
+    preview.update(action="edit", old_text=find, new_text=put)
+    return target, old, data, preview
+
+
+def _write(target, data):
+    """Atomic: a hidden temporary file in the same folder, then replaced in one step, so a crash never leaves half a file."""
+    try:
+        mode = stat.S_IMODE(os.stat(target).st_mode)
+    except OSError:
+        mode = 0o644
+    try:
+        fd, tmp = tempfile.mkstemp(prefix="." + target.name + ".", suffix=".tmp", dir=str(target.parent))
+    except OSError:
+        raise EnvError(MSG_SAVE_FILE)
+    try:
+        if os.name != "nt":
+            os.chmod(tmp, mode)                          # the temporary file is private: give it the permissions the file has
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, target)
+    except BaseException as e:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        if isinstance(e, OSError):
+            raise EnvError(MSG_SAVE_FILE)
+        raise
+
+
+def apply_change(env_id, name, args, expect):
+    """The person pressed Apply: check everything again, then write. `expect` is the file as the person saw it."""
+    if name not in WRITE_TOOLS:
+        raise EnvError(MSG_UNCLEAR)
+    root = _allowed_root(env_id)
+    target, old, data, preview = _change(root, name, args)
+    if expect != preview["expect"]:
+        raise EnvError("The file changed after the model asked, so nothing was saved.")
+    _write(target, data)
+    token = uuid.uuid4().hex
+    with _UNDO_LOCK:
+        _UNDO[token] = (env_id, root, preview["path"], old, _digest(data))
+        while len(_UNDO) > UNDO_MAX:
+            _UNDO.pop(next(iter(_UNDO)))
+    return {"result": f"{'Created' if old is None else 'Saved'} {preview['path']}.", "undo": token}
+
+
+def undo_change(env_id, token):
+    """Put back what was there before, only while the file is still exactly as Apply left it.
+    The one case where a file is removed: the model created it and nothing changed it since."""
+    root = _allowed_root(env_id)
+    with _UNDO_LOCK:
+        u = _UNDO.get(token) if isinstance(token, str) else None
+    if u is None or u[:2] != (env_id, root):             # the same environment and still the same folder
+        raise EnvError(MSG_NO_UNDO)
+    path, before, written = u[2:]
+    try:
+        target, now = _target(root, path)
+    except EnvError:
+        now = None
+    if now is None or _digest(now) != written:
+        with _UNDO_LOCK:
+            _UNDO.pop(token, None)
+        raise EnvError("The file was changed again or moved since, so this change cannot be undone.")
+    if before is None:
+        try:
+            os.remove(target)
+        except OSError:
+            raise EnvError("The new file could not be removed. Close any program that may be using it and try again.")
+    else:
+        _write(target, before)
+    with _UNDO_LOCK:
+        _UNDO.pop(token, None)
+    return {"message": "Undone. The new file was removed." if before is None else "Undone. The file is back as it was."}
