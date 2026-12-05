@@ -37,6 +37,7 @@ import quiz           # noqa: E402
 import chat           # noqa: E402
 import catalogue      # noqa: E402
 import custom         # noqa: E402
+import environments   # noqa: E402
 
 CATALOG_PATH = APP_DIR / "catalog.json"          # tests and the demo may point this at a fixture
 DEFAULT_PORT = 8791
@@ -521,6 +522,13 @@ def load_model(body):
     return {"ok": True, "seconds": r.get("seconds")}
 
 
+def env_call(fn, *args):
+    try:
+        return fn(*args)
+    except environments.EnvError as e:
+        raise ApiError(e.message, e.code)
+
+
 def transcribe(blob):
     s = settings()
     v = s.get("voice") or {}
@@ -636,6 +644,7 @@ def build_report():
         add("Loaded model: unknown")
     v = s.get("voice") or {}
     add(f"Voice: installed {v.get('installed')}  enabled {v.get('enabled')}  id {v.get('id')}  loaded in memory {chat.is_loaded()}")
+    add(f"Environments: {environments.count()}")        # the number only: never names, instructions, notes or folders
     add("")
     add("== Models ==")
     try:
@@ -802,6 +811,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(catalog_payload())
             elif path == "/api/jobs":
                 self.send_json({"jobs": download_jobs() + tune_jobs() + quiz_jobs()})
+            elif path == "/api/envs":
+                self.send_json({"environments": environments.load()})
             elif path == "/api/report":
                 self.send_bytes(build_report().encode("utf-8"), "text/plain; charset=utf-8",
                                 extra={"Content-Disposition": 'attachment; filename="zenzlai-report.txt"'})
@@ -860,6 +871,17 @@ class Handler(BaseHTTPRequestHandler):
                 out = pick(body)
             elif path == "/api/load":
                 out = load_model(body)
+            elif path == "/api/envs/create":
+                out = {"environment": env_call(environments.create, body)}
+            elif path == "/api/envs/update":
+                out = {"environment": env_call(environments.update, body)}
+            elif path == "/api/envs/delete":
+                env_call(environments.delete, body)
+                out = {"ok": True}
+            elif path == "/api/envs/files":
+                out = env_call(environments.list_files, body.get("id"))
+            elif path == "/api/envs/file":
+                out = env_call(environments.read_file, body.get("id"), body.get("path"))
             else:
                 return self.send_json({"error": "not found"}, 404)
             self.send_json(out)
@@ -882,8 +904,15 @@ class Handler(BaseHTTPRequestHandler):
         refuse_while_busy("then send your message again.")
         if runner.running() != mid:
             return self.send_json({"error": "That model is not loaded. Load it first."}, 409)
-        payload = json.dumps({"model": entry.get("alias") or mid, "messages": q.get("messages") or [], "stream": True,
-                              "timings_per_token": True, **thinking_fields(entry, can_think(mid), q.get("thinking"))}).encode("utf-8")
+        # the environment's text is read here, never taken from the page; the server is the only source of system messages
+        system = env_call(environments.system_message, q.get("environment"))
+        messages = [m for m in (q.get("messages") if isinstance(q.get("messages"), list) else [])
+                    if not (isinstance(m, dict) and m.get("role") == "system")]
+        if system:
+            messages.insert(0, {"role": "system", "content": system})
+        payload = json.dumps({"model": entry.get("alias") or mid, "messages": messages, "stream": True,
+                              "timings_per_token": True, "stream_options": {"include_usage": True},   # token counts for the info panel
+                              **thinking_fields(entry, can_think(mid), q.get("thinking"))}).encode("utf-8")
         req = urllib.request.Request(runner.base_url() + "/v1/chat/completions", payload, {"Content-Type": "application/json"})
         try:
             upstream = urllib.request.urlopen(req, timeout=1800)

@@ -1,7 +1,8 @@
 """Zenzlai - uninstaller.
 
 Removes what installing Zenzlai put on this computer:
-  - in the data folder: settings.json, custom_models.json, and inside engine,
+  - in the data folder: settings.json, custom_models.json, environments.json
+    (never the folders chosen for environments), and inside engine,
     models, voice and logs only the entries Zenzlai itself creates there (the
     models recorded in its settings, its engine and voice folders, its log
     files). Each of those four folders, and then the data folder itself, is
@@ -51,6 +52,8 @@ UV_MARKER = "uv-installed-here"
 DATA_FILES = (
     ("settings.json", "Your Zenzlai settings"),
     ("custom_models.json", "Your list of custom models"),
+    # only this file goes: the folders chosen for environments are never read, scanned or deleted
+    ("environments.json", "Your environments (names, instructions and memory notes)"),
 )
 # Folders at the top of the data folder that Zenzlai fills. Only the entries Zenzlai creates
 # inside them are removed (see known_entries), then the folder itself if it is empty.

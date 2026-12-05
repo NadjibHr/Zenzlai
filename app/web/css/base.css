@@ -180,9 +180,11 @@ main { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min
 .strip .led.on { background: var(--teal); box-shadow: 0 0 8px rgba(39, 232, 174, .9); }
 .strip .led.busy { background: var(--amber); box-shadow: 0 0 8px rgba(255, 181, 58, .9); }
 .strip .led.rec { background: var(--hot); box-shadow: 0 0 8px rgba(255, 95, 116, .9); }
-.strip span:last-child { margin-left: auto; }
+.strip span:last-of-type { margin-left: auto; }
 .strip #stripBusy { color: var(--amber); }
 .strip #stripBusy:empty { display: none; }
+.info-toggle { margin-top: -.4rem; margin-bottom: -.4rem; padding: .35rem .6rem; border: 1px solid var(--line-2); border-radius: 2px; background: transparent; color: var(--ink-2); letter-spacing: inherit; text-transform: inherit; transition: border-color .18s var(--ease), color .18s var(--ease); }
+.info-toggle:hover, .info-toggle[aria-expanded="true"] { border-color: var(--cyan); color: var(--cyan); }
 
 body[data-view="chat"] .models-only, body[data-view="models"] .chat-only { display: none; }
 body[data-view="models"] .chat-rail, body[data-view="models"] #newBtn, body[data-view="models"] #stripModeWrap { display: none; }
@@ -199,7 +201,7 @@ body[data-view="models"] .chat-rail, body[data-view="models"] #newBtn, body[data
   .model i { display: block; }
   .voice-hint { display: none; } .voice-box .switch { font-size: .8rem; }
   .rail-actions { grid-template-columns: 1fr 1fr; margin-top: 0; padding-top: 0; } .offline, .rail .made { display: none; } .btn { font-size: .75rem; padding: 0 .5rem; letter-spacing: .1em; }
-  main { height: auto; } .strip { padding: .5rem 1rem; gap: .8rem; } .strip span:last-child { display: none; }
+  main { height: auto; } .strip { padding: .5rem 1rem; gap: .8rem; } .strip span:last-of-type { display: none; } .info-toggle { margin-left: auto; }
 }
 @media (max-height: 760px) and (min-width: 861px) {
   .rail { gap: .6rem; padding-top: .9rem; }

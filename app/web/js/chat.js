@@ -1,8 +1,8 @@
-/* Chat: automatic or manual model, streaming answers, pictures, voice switch and microphone. */
+/* Chat: automatic or manual model, streaming answers, pictures, voice switch, microphone and the session info panel. */
 (function () {
   "use strict";
   const LA = window.LA, $ = LA.$, h = LA.h, esc = LA.esc;
-  const S = { mode: "auto", convKey: null, history: [], image: null, busy: false, abort: null, rec: null, micStarting: false, sig: "", voiceBusy: false };
+  const S = { mode: "auto", convKey: null, history: [], image: null, busy: false, abort: null, rec: null, micStarting: false, sig: "", voiceBusy: false, used: null, last: null, live: null, statsFor: null, written: 0, est: false };
   const ICON = {
     mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
     stop: '<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/>',
@@ -48,7 +48,7 @@
     if (S.mode !== "auto" && !list.some((m) => m.model_id === S.mode)) S.mode = "auto";
     LA.orbit.build(list);
     const row = (k, name, use, badge) => h("label", { class: "model", "data-k": k },
-      h("input", { type: "radio", name: "model", value: k, checked: k === S.mode, onchange: () => { S.mode = k; LA.rail.mode = k; LA.paintRail(); applyThinking(); } }),
+      h("input", { type: "radio", name: "model", value: k, checked: k === S.mode, onchange: () => { S.mode = k; LA.rail.mode = k; LA.paintRail(); applyThinking(); paintInfo(); } }),
       h("span", null, h("span", { class: "dot" }), h("b", null, name, h("em", { class: "tag", text: "Loaded" })), h("i", null, badge, use)));
     const box = LA.clear($("models"));
     box.append(row("auto", "Auto", "picks from your first prompt"));
@@ -111,13 +111,241 @@
     });
     $("thinkHint").textContent = none ? "This model has no thinking mode." : thinkText(S.think, caps, !!m);
   }
-  thinkRadios().forEach((r) => r.addEventListener("change", () => { S.think = r.value; LA.store.set("la.thinking", S.think); applyThinking(); }));
+  thinkRadios().forEach((r) => r.addEventListener("change", () => { S.think = r.value; LA.store.set("la.thinking", S.think); applyThinking(); paintInfo(); }));
+
+  /* ---------- session info panel ---------- */
+  const narrow = matchMedia("(max-width: 860px)");
+  const infoKey = () => (narrow.matches ? "la.info.narrow" : "la.info");
+  const num = (v) => typeof v === "number" && isFinite(v) && v >= 0;
+  const fmtN = (v) => (num(v) ? Math.round(v).toLocaleString("en-US") : "-");
+  const ctxOf = (m) => (m && num(m.ctx) && m.ctx ? m.ctx : 8192);                   // 8192: what the server uses when a model has no size saved
+  function applyInfo() {
+    const v = LA.store.get(infoKey()), open = v === "1" || (v !== "0" && !narrow.matches);
+    $("info").hidden = !open; $("infoToggle").setAttribute("aria-expanded", String(open));
+  }
+  $("infoToggle").addEventListener("click", () => { LA.store.set(infoKey(), $("info").hidden ? "1" : "0"); applyInfo(); });
+  narrow.addEventListener("change", applyInfo);
+  applyInfo();
+  function paintInfo() {
+    const id = S.mode !== "auto" ? S.mode : S.convKey, m = id ? LA.model(id) : null;
+    if (S.statsFor !== id) { S.statsFor = id; S.used = null; S.last = null; S.est = false; }      // numbers of another model say nothing about this one
+    const a = (S.live && S.live.id === id ? S.live : S.last) || {};
+    const size = m ? ctxOf(m) : null;
+    const used = num(S.used) ? S.used : null, part = used !== null && size ? used / size : null;
+    $("infoCtx").textContent = used === null ? "No answer yet" : (S.est ? "about " : "") + (size ? `${fmtN(used)} of ${fmtN(size)} tokens` : `${fmtN(used)} tokens`);
+    $("infoPct").textContent = part === null ? "" : Math.round(part * 100) + "%";
+    $("infoBar").classList.toggle("warn", part !== null && part >= 0.8);
+    $("infoBar").firstElementChild.style.width = (part === null ? 0 : Math.min(100, part * 100)).toFixed(1) + "%";
+    $("infoWarn").hidden = !(part !== null && part >= 0.8);
+    $("infoOut").textContent = fmtN(a.out);
+    $("infoThinkRow").hidden = !num(a.think); $("infoThink").textContent = fmtN(a.think);
+    $("infoSpeed").textContent = num(a.speed) && a.speed ? Math.round(a.speed) + " tokens/s" : "-";
+    $("infoSecs").textContent = num(a.secs) ? a.secs.toFixed(a.secs < 10 ? 1 : 0) + " s" : "-";
+    $("infoRead").textContent = fmtN(a.read);
+    $("infoModel").textContent = m ? m.name || id : "Not chosen yet";
+    $("infoSize").textContent = size ? fmtN(size) + " tokens" : "-";
+    $("infoTuned").textContent = m ? (m.tuned ? "Optimised" : "Not optimised") : "-";
+    const cap = m && m.thinking_caps ? m.thinking_caps[S.think] : null;
+    $("infoThinkSet").textContent = !m ? "-" : m.thinking === false ? "No thinking mode" : S.think === "off" ? "Off"
+      : (S.think === "long" ? "Long" : "Short") + (num(cap) ? `, up to ${fmtN(cap)} tokens` : "");
+    $("infoMsgs").textContent = fmtN(S.history.length);
+    $("infoTotal").textContent = fmtN(S.written);
+    paintCompact();
+  }
+  function keepStats(st) {
+    // called only when the exchange stays in the conversation
+    S.live = null; if (!st) { paintInfo(); return; }
+    const u = st.usage, est = S.est; S.est = false;
+    if (u && num(u.prompt_tokens) && num(u.completion_tokens)) { st.out = u.completion_tokens; st.read = u.prompt_tokens; S.used = u.prompt_tokens + u.completion_tokens; }
+    // no final count from the engine: its running count leaves out what it remembered from the turn before, so it may only raise the value
+    else if (num(st.readNow) && num(st.out)) S.used = Math.max(S.statsFor === st.id && num(S.used) && !est ? S.used : 0, st.readNow + st.out);
+    else if (S.statsFor !== st.id) S.used = null;
+    else S.est = est;                                                                // no count at all: an estimate stays one
+    if (num(st.out)) S.written += st.out;
+    S.statsFor = st.id; S.last = st; paintInfo();
+  }
+
+  /* ---------- environments: instructions, memory and a folder (the server builds the system message) ---------- */
+  const E = { list: [], chips: [], files: null };
+  S.env = LA.store.get("la.env") || "";
+  const envNow = () => E.list.find((x) => x.id === S.env) || null;
+  const shortPath = (p) => (p.length > 30 ? p.slice(0, 12) + "…" + p.slice(-17) : p);
+  const editing = () => !$("envPanel").hidden;
+  function envMsg(text, bad) { $("envMsg").textContent = text || ""; $("envMsg").classList.toggle("bad", !!bad); }
+  async function loadEnvs() {
+    try { E.list = (await LA.api("/api/envs")).environments || []; } catch (e) { envMsg(e.message, true); return; }
+    if (S.env && !envNow()) setEnv(""); else paintEnv();
+  }
+  function setEnv(id) {
+    S.env = id || "";
+    if (S.env) LA.store.set("la.env", S.env); else LA.store.del("la.env");
+    E.chips = []; paintChips(); closePick(false); paintEnv();          // chips came from the other environment's folder
+  }
+  function keepEnv(env) { const i = E.list.findIndex((x) => x.id === env.id); if (i < 0) E.list.push(env); else E.list[i] = env; }
+  function paintEnv() {
+    const e = envNow(), sel = $("envSelect");
+    LA.clear(sel).append(h("option", { value: "", text: "No environment" }), ...E.list.map((x) => h("option", { value: x.id, text: x.name })));
+    sel.value = S.env; sel.disabled = editing();
+    $("envRows").hidden = !e || editing(); $("envActions").hidden = editing();
+    $("envRename").hidden = !e; $("envDelete").hidden = !e;
+    if (e) {
+      $("envFolder").textContent = e.folder ? shortPath(e.folder) : "None"; $("envFolder").title = e.folder;
+      $("envInstr").textContent = e.instructions ? `Set, ${e.instructions.length.toLocaleString("en-US")} characters` : "None";
+      $("envMem").textContent = !e.memory.length ? "None" : e.memory.length === 1 ? "1 note" : `${e.memory.length} notes`;
+    }
+    $("fileRow").hidden = !(e && e.folder);
+  }
+  function showPanel(label, nodes, onEscape) {
+    envMsg("");
+    const panel = LA.clear($("envPanel"));
+    panel.setAttribute("role", "group"); panel.setAttribute("aria-label", label);
+    panel.append(...nodes); panel.onkeydown = (ev) => { if (ev.key === "Escape") { ev.preventDefault(); onEscape(); } };
+    panel.hidden = false; paintEnv();
+  }
+  function closePanel(focusId) {
+    LA.clear($("envPanel")).hidden = true; paintEnv();
+    const f = $(focusId); (f && !f.hidden ? f : $("envSelect")).focus();          // back to the button that opened it
+  }
+  const field = (id, label, input, note) => h("div", { class: "env-field" }, h("label", { for: id, text: label }), h("div", { class: "textbox" }, input), note || null);
+  function openEditor(label, fields, save, focusId, select) {
+    const err = h("p", { class: "env-msg bad", role: "alert" });
+    const ok = h("button", { class: "btn small primary", type: "button" }, "Save");
+    ok.addEventListener("click", async () => {
+      ok.disabled = true; err.textContent = "";
+      try { const env = await save(); keepEnv(env); if (select) setEnv(env.id); closePanel(select ? "envSelect" : focusId); }
+      catch (e) { err.textContent = e.message; ok.disabled = false; }
+    });
+    showPanel(label, [...fields, err, h("div", { class: "env-actions" }, ok, h("button", { class: "btn small", type: "button", onclick: () => closePanel(focusId) }, "Cancel"))],
+      () => closePanel(focusId));
+    const first = $("envPanel").querySelector("input, textarea"); if (first) first.focus();
+    return ok;
+  }
+  const onEnter = (input, btn) => input.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); btn.click(); } });
+  const update = async (fields) => (await LA.api("/api/envs/update", Object.assign({ id: S.env }, fields))).environment;
+  function editName(isNew) {
+    const input = h("input", { type: "text", id: "envNameInput", maxlength: "60", autocomplete: "off", spellcheck: "false", value: isNew ? "" : envNow().name });
+    onEnter(input, openEditor(isNew ? "New environment" : "Rename the environment", [field("envNameInput", "Name", input)],
+      async () => (isNew ? (await LA.api("/api/envs/create", { name: input.value })).environment : update({ name: input.value })),
+      isNew ? "envNew" : "envRename", isNew));
+  }
+  function editFolder() {
+    const input = h("input", { type: "text", id: "envFolderInput", autocomplete: "off", spellcheck: "false", value: envNow().folder, "aria-describedby": "envFolderNote" });
+    const note = h("p", { class: "env-msg", id: "envFolderNote", text: "Type or paste the full path of a folder that already exists. Leave it empty for no folder. Zenzlai only reads the files you attach from it and never changes the folder." });
+    onEnter(input, openEditor("Folder", [field("envFolderInput", "Folder", input, note)],
+      async () => { const env = await update({ folder: input.value.trim() }); E.chips = []; paintChips(); closePick(false); return env; }, "envFolderEdit"));   // chips came from the old folder
+  }
+  function editInstructions() {
+    const area = h("textarea", { id: "envInstrInput", rows: "7", maxlength: "8000", "aria-describedby": "envInstrCount" });
+    area.value = envNow().instructions;
+    const count = h("p", { class: "env-msg", id: "envInstrCount" });
+    const upd = () => { count.textContent = `${area.value.length.toLocaleString("en-US")} of 8,000 characters`; };
+    area.addEventListener("input", upd); upd();
+    openEditor("Instructions", [field("envInstrInput", "What the model should know or do in this environment", area, count)], () => update({ instructions: area.value }), "envInstrEdit");
+  }
+  function editMemory() {
+    const notes = envNow().memory.slice();
+    const list = h("ul", { class: "env-notes", "aria-label": "Memory notes" }), count = h("p", { class: "env-msg" });
+    const input = h("input", { type: "text", id: "envNoteInput", maxlength: "500", autocomplete: "off" });
+    const add = h("button", { class: "btn small", type: "button" }, "Add the note");
+    const draw = () => {
+      LA.clear(list).append(...(notes.length ? notes.map((n, i) => h("li", null, h("span", { text: n }),
+        h("button", { class: "btn small quiet", type: "button", "aria-label": "Remove the note: " + n.slice(0, 60), onclick: () => { notes.splice(i, 1); draw(); input.focus(); } }, "Remove")))
+        : [h("li", { class: "none", text: "No notes yet." })]));
+      count.textContent = `${notes.length} of 50 notes`; add.disabled = notes.length >= 50;
+    };
+    add.addEventListener("click", () => { const t = input.value.trim(); if (t && notes.length < 50) { notes.push(t); input.value = ""; draw(); } input.focus(); });
+    onEnter(input, add); draw();
+    openEditor("Memory", [list, field("envNoteInput", "New note", input), h("div", { class: "env-actions" }, add), count],
+      () => update({ memory: notes.concat(input.value.trim() ? [input.value.trim()] : []) }), "envMemEdit");     // a typed note not yet added is kept too
+  }
+  function askDelete() {
+    const e = envNow();
+    const yes = h("button", { class: "btn small danger", type: "button" }, "Delete");
+    yes.addEventListener("click", async () => {
+      yes.disabled = true;
+      try {
+        await LA.api("/api/envs/delete", { id: e.id });
+        E.list = E.list.filter((x) => x.id !== e.id); setEnv(""); closePanel("envSelect");
+        envMsg(`“${e.name}” was deleted. Its folder and files were not touched.`);
+      } catch (err) { yes.disabled = false; envMsg(err.message, true); }
+    });
+    showPanel("Delete the environment", [h("div", { class: "confirm", role: "alertdialog", "aria-label": "Confirm deleting the environment", "aria-describedby": "envDelText" },
+      h("span", { id: "envDelText", text: `Delete the environment “${e.name}”? Its instructions and memory notes are lost. Its folder and the files in it are not touched.` }),
+      h("div", { class: "env-actions" }, yes, h("button", { class: "btn small", type: "button", onclick: () => closePanel("envDelete") }, "Cancel")))],
+      () => closePanel("envDelete"));
+    yes.focus();
+  }
+  $("envSelect").addEventListener("change", () => { envMsg(""); setEnv($("envSelect").value); });
+  $("envNew").addEventListener("click", () => editName(true));
+  $("envRename").addEventListener("click", () => editName(false));
+  $("envDelete").addEventListener("click", askDelete);
+  $("envFolderEdit").addEventListener("click", editFolder);
+  $("envInstrEdit").addEventListener("click", editInstructions);
+  $("envMemEdit").addEventListener("click", editMemory);
+
+  /* ---------- files from the environment's folder ---------- */
+  const MAX_FILES = 5;
+  const kb = (n) => (n < 1024 ? n + " B" : Math.round(n / 1024) + " KB");
+  function pickNote(text, bad) { $("fileNote").textContent = text || ""; $("fileNote").classList.toggle("bad", !!bad); }
+  function paintChips() {
+    LA.clear($("fileChips")).append(...E.chips.map((f) => h("li", null, h("span", { text: f.path, title: f.path }),
+      h("button", { type: "button", "aria-label": "Remove the file " + f.path, onclick: () => { E.chips = E.chips.filter((x) => x !== f); paintChips(); $("attachFile").focus(); } }, "Remove"))));
+  }
+  function closePick(focus) { $("filePick").hidden = true; $("attachFile").setAttribute("aria-expanded", "false"); if (focus) $("attachFile").focus(); }
+  async function openPick() {
+    const id = S.env;
+    if (E.chips.length >= MAX_FILES) { hint(`At most ${MAX_FILES} files can be attached to one message.`, true); return; }
+    $("filePick").hidden = false; $("attachFile").setAttribute("aria-expanded", "true");
+    $("fileFind").value = ""; E.files = null; LA.clear($("fileList")); pickNote("Looking for text files…"); $("fileFind").focus();
+    try { const r = await LA.api("/api/envs/files", { id }); if (S.env === id) { E.files = r; paintPick(); } }
+    catch (e) { pickNote(e.message, true); }
+  }
+  function paintPick() {
+    const r = E.files; if (!r) return;
+    const q = $("fileFind").value.trim().toLowerCase(), hits = r.files.filter((f) => f.path.toLowerCase().includes(q)), shown = hits.slice(0, 100);
+    LA.clear($("fileList")).append(...shown.map((f) => h("li", null, h("button", { type: "button", onclick: () => pickFile(f) }, h("span", { text: f.path }), h("small", { text: kb(f.size) })))));
+    pickNote(!r.files.length ? "No text files were found in this folder." : !hits.length ? "No file name matches."
+      : hits.length > shown.length ? `Showing ${shown.length} of ${hits.length} files. Type to narrow the list.`
+        : r.truncated ? `This folder holds more files than can be listed. Only the first ${r.files.length} are shown.` : "");
+  }
+  async function pickFile(f) {
+    if (E.chips.some((x) => x.path === f.path)) { closePick(true); hint("That file is already attached."); return; }
+    const id = S.env;
+    pickNote(`Reading ${f.path}…`);
+    try {
+      const r = await LA.api("/api/envs/file", { id, path: f.path });
+      if (S.env !== id) return;
+      if (E.chips.length >= MAX_FILES) { closePick(true); hint(`At most ${MAX_FILES} files can be attached to one message.`, true); return; }
+      E.chips.push({ path: r.path, text: r.text }); paintChips(); closePick(true); hint("");
+    } catch (e) { pickNote(e.message, true); }                                     // the list stays open: another file can be chosen
+  }
+  $("attachFile").addEventListener("click", () => ($("filePick").hidden ? openPick() : closePick(true)));
+  $("fileFind").addEventListener("input", paintPick);
+  $("filePick").addEventListener("keydown", (ev) => { if (ev.key === "Escape") { ev.preventDefault(); closePick(true); } });
+  function fileBlock(f) {
+    // the fence is longer than any run of backticks in the file, so a Markdown file cannot close it early
+    const run = (f.text.match(/`+/g) || []).reduce((n, s) => Math.max(n, s.length), 2), fence = "`".repeat(run + 1);
+    return `File: ${f.path}\n${fence}\n${f.text.replace(/\n$/, "")}\n${fence}\n\n`;
+  }
+  function checkFit(id, files) {
+    // the same memory size as the Info panel, and a rough 4 characters per token
+    const size = ctxOf(LA.model(id)), name = LA.name(id), tok = (f) => Math.ceil(f.text.length / 4);
+    const refuse = (text) => Object.assign(new Error(text), { giveBack: true });
+    const big = files.find((f) => tok(f) > size);
+    if (big) throw refuse(`${big.path} is too large for ${name}: it is about ${fmtN(tok(big))} tokens (a rough estimate), and the model's memory holds ${fmtN(size)}. Remove it, or attach a smaller file.`);
+    const total = files.reduce((n, f) => n + tok(f), 0);
+    if (total > size) {
+      const top = files.reduce((a, b) => (tok(b) > tok(a) ? b : a));
+      throw refuse(`Together these files are too large for ${name}: about ${fmtN(total)} tokens (a rough estimate), and the model's memory holds ${fmtN(size)}. The largest is ${top.path}. Remove it or another file.`);
+    }
+  }
 
   /* ---------- conversation ---------- */
-  function addUser(text, image) {
+  function addUser(text, image, names) {
     const e = $("empty"); if (e) e.remove();
     const el = document.createElement("div"); el.className = "msg user";
     el.innerHTML = (image ? `<img src="${image}" alt="Picture you attached">` : "") + `<div class="bubble">${esc(text)}</div>`;
+    if (names.length) el.querySelector(".bubble").prepend(h("span", { class: "bubble-files" }, names.map((n) => h("span", { text: n }))));   // names only: the contents go to the model
     $("messages").append(el); scrollDown(); return el;
   }
   function addAi() {
@@ -160,8 +388,8 @@
   async function send() {
     const text = $("input").value.trim();
     if (!text || S.busy) return;
-    const image = S.image; S.busy = true; hint("");
-    $("input").value = ""; autoGrow(); clearImage(); const userEl = addUser(text, image);
+    const image = S.image, files = E.chips; S.busy = true; hint("");
+    $("input").value = ""; autoGrow(); clearImage(); E.chips = []; paintChips(); const userEl = addUser(text, image, files.map((f) => f.path));
     setSend(true);
     let ai = null, details = null; const acc = { out: "" };
     try {
@@ -176,12 +404,15 @@
         }
       }
       if (image && !vision(id)) throw new Error(`${LA.name(id)} cannot read pictures. Choose a model that reads pictures, or switch to Auto.`);
-      S.convKey = id; LA.rail.picked = id; LA.paintRail(); applyThinking();
+      checkFit(id, files);
+      S.convKey = id; LA.rail.picked = id; LA.paintRail(); applyThinking(); paintInfo();
       await ensureModel(id);
-      S.history.push({ role: "user", content: image ? [{ type: "image_url", image_url: { url: image } }, { type: "text", text }] : text });
+      const full = files.map(fileBlock).join("") + text;
+      S.history.push({ role: "user", content: image ? [{ type: "image_url", image_url: { url: image } }, { type: "text", text: full }] : full });
       ai = addAi();
       const answer = await stream(id, ai, acc);
       S.history.push({ role: "assistant", content: answer });
+      keepStats(acc.st);
     } catch (e) {
       details = e.details;
       const partial = acc.out.trim();
@@ -190,36 +421,51 @@
         const t = ai.querySelector(".thinking"); if (t) t.remove();
         ai.querySelector(".stamp").textContent = e.name === "AbortError" ? "Stopped" : "Interrupted";
         S.history.push({ role: "assistant", content: acc.out });
+        keepStats(acc.st);
       } else {
         if (ai) ai.remove();
         if (S.history.length && S.history[S.history.length - 1].role === "user") S.history.pop();
-        if (e.status === 409 && !ai) {                 // refused before anything started (busy server): give the text back
+        S.live = null; paintInfo();
+        if ((e.status === 409 || e.giveBack) && !ai) {  // refused before anything started (busy server, files too large): give the text and files back
           userEl.remove(); $("input").value = text; autoGrow();
+          E.chips = files.concat(E.chips.filter((x) => !files.some((f) => f.path === x.path))).slice(0, MAX_FILES); paintChips();
         }
       }
+      if (e.status === 400) loadEnvs();                // e.g. the environment was deleted in another tab
       if (e.name !== "AbortError") notice(e.message, true, false, details);
     } finally { S.busy = false; S.abort = null; setSend(false); updateSend(); LA.paintRail(); $("input").focus(); LA.refresh(); }
   }
-  async function stream(id, el, acc) {
+  async function stream(id, el, acc, over) {
     S.abort = new AbortController();
-    const r = await fetch("/api/chat", { method: "POST", body: JSON.stringify({ model_id: id, messages: S.history, thinking: S.think }), signal: S.abort.signal });
+    const t0 = Date.now();                                          // the wait for the first word counts too
+    const r = await fetch("/api/chat", { method: "POST", body: JSON.stringify(Object.assign({ model_id: id, messages: S.history, thinking: S.think, environment: S.env || null }, over)), signal: S.abort.signal });
     if (!r.ok) { const err = new Error((await r.json().catch(() => ({}))).error || "The model did not answer."); err.status = r.status; throw err; }
     const reader = r.body.getReader(), dec = new TextDecoder(), box = el.querySelector(".text");
     let buf = "", out = "", speed = 0, started = 0, thought = false;
+    const st = (acc.st = S.live = { id });
     for (;;) {
-      const { value, done } = await reader.read(); if (done) break;
+      let value, done;
+      try { ({ value, done } = await reader.read()); } finally { st.secs = (Date.now() - t0) / 1000; }
+      if (done) break;
       buf += dec.decode(value, { stream: true });
       const lines = buf.split("\n"); buf = lines.pop();
       for (const line of lines) {
         if (!line.startsWith("data:") || line.includes("[DONE]")) continue;
         let j; try { j = JSON.parse(line.slice(5)); } catch { continue; }
-        if (j.timings && j.timings.predicted_per_second) speed = j.timings.predicted_per_second;
+        if (!j || typeof j !== "object") continue;
+        const t = j.timings || {};
+        if (t.predicted_per_second) speed = st.speed = t.predicted_per_second;
+        if (num(t.predicted_n)) st.out = t.predicted_n;
+        if (num(t.prompt_n)) st.readNow = t.prompt_n;
+        if (j.usage) st.usage = j.usage;
         const d = (j.choices && j.choices[0] && j.choices[0].delta) || {};
+        if (d.content && !out && thought && num(t.predicted_n)) st.think = t.predicted_n;
         if (d.reasoning_content && !out && !thought) { thought = true; box.querySelector(".tlabel").textContent = "Thinking"; }
         if (d.content) { if (!out) started = Date.now(); out += d.content; acc.out = out; box.innerHTML = md(out); scrollDown(); }
+        paintInfo();
       }
     }
-    if (!out.trim()) throw new Error("The model returned no answer text. It may have used its whole budget thinking; set Thinking to Off or Short and try again, or choose another model.");
+    if (!out.trim()) throw Object.assign(new Error("The model returned no answer text. It may have used its whole budget thinking; set Thinking to Off or Short and try again, or choose another model."), { empty: true });
     const secs = ((Date.now() - started) / 1000).toFixed(0);
     el.querySelector(".stamp").innerHTML = `<span class="who">${esc(LA.name(id))}</span><span>${speed ? Math.round(speed) + " tokens/s" : ""}</span><span>${secs} s</span>`;
     return out;
@@ -227,7 +473,56 @@
   function setSend(streaming) {
     $("send").classList.toggle("stop", streaming); $("send").setAttribute("aria-label", streaming ? "Stop answering" : "Send");
     $("sendIcon").innerHTML = streaming ? ICON.stop : ICON.send; $("send").disabled = false;
+    paintCompact();
   }
+
+  /* ---------- compact: the model summarises the conversation, which then continues from the summary and the last exchange ---------- */
+  const COMPACT_ASK = "Write a faithful summary of our conversation so far, so that we can continue it from the summary alone. Include the user's goals, the decisions made, important facts, and the names, numbers, code and file names that matter, and say what was being worked on last. No preamble. At most about 400 words.";
+  const chatId = () => (S.mode !== "auto" ? S.mode : S.convKey);
+  const flat = (c) => (Array.isArray(c) ? c.map((p) => (p.type === "image_url" ? "[picture]" : p.text || "")).join("\n") : c);   // pictures are not sent again
+  const chars = (list) => list.reduce((n, m) => n + flat(m.content).length, 0);
+  function paintCompact() {
+    const why = S.busy ? "Wait until the model has finished." : S.history.length < 4 ? "Available after two questions and answers."
+      : !LA.model(chatId()) ? "Choose a model first." : "";
+    $("compactBtn").disabled = !!why;
+    $("compactNote").textContent = why || "Frees memory: the model writes a summary and continues from it. Earlier messages stay visible.";
+  }
+  async function compact() {
+    const id = chatId(), old = S.history, acc = { out: "" };
+    if (S.busy || old.length < 4 || !LA.model(id)) return;
+    S.busy = true; hint(""); setSend(true); LA.paintRail();
+    const n = notice("Compacting the conversation…");
+    const sink = h("div"); sink.innerHTML = '<div class="text"><span class="tlabel"></span></div><div class="stamp"></div>';   // stream() writes here; only the summary is shown
+    let fail = null;
+    try {
+      await ensureModel(id);
+      const ask = old.map((m) => ({ role: m.role, content: flat(m.content) })).concat({ role: "user", content: COMPACT_ASK });
+      const summary = (await stream(id, sink, acc, { messages: ask, thinking: "off" })).trim();
+      const [u, a] = old.slice(-2);
+      const next = [{ role: "user", content: "Summary of our conversation so far:\n\n" + summary }, { role: "assistant", content: "Understood. I will continue from this summary." },
+        { role: "user", content: flat(u.content) }, { role: "assistant", content: a.content }];
+      if (chars(next) >= chars(old)) fail = { text: "The conversation is already short. Nothing was compacted." };
+      else {
+        const st = acc.st, out = st.usage && num(st.usage.completion_tokens) ? st.usage.completion_tokens : st.out;
+        if (num(out)) S.written += out;
+        S.history = next; S.statsFor = id; S.used = Math.ceil(chars(next) / 4); S.est = true;   // the real count comes with the next answer
+        document.querySelectorAll("#messages .msg, #messages .notice, #messages .compact-mark").forEach((e) => e.classList.add("compacted"));
+        const body = h("div", { class: "text" }); body.innerHTML = md(summary);
+        $("messages").append(h("div", { class: "compact-mark" }, h("p", { text: "Conversation compacted. Earlier messages above are summarised for the model." }),
+          h("details", null, h("summary", { text: "Show the summary" }), body)));
+      }
+    } catch (e) {
+      if (e.status === 400) loadEnvs();
+      fail = e.name === "AbortError" ? { text: "Stopped. Nothing was compacted." }
+        : e.empty ? { text: "The model returned no summary. Nothing was compacted.", error: true }
+          : { text: "The summary could not be made, so nothing was compacted.", error: true, details: [e.message].concat(e.details || []) };
+    } finally {
+      n.remove(); S.live = null; S.busy = false; S.abort = null; setSend(false); updateSend(); paintInfo(); LA.paintRail();
+      if (fail) notice(fail.text, fail.error, !fail.error, fail.details); else scrollDown();
+      $("input").focus(); LA.refresh();
+    }
+  }
+  $("compactBtn").addEventListener("click", compact);
 
   /* ---------- microphone ---------- */
   async function toggleMic() {
@@ -290,9 +585,10 @@
     rd.readAsDataURL(f);
   });
   $("newBtn").addEventListener("click", () => {
-    if (S.busy) return; S.history = []; S.convKey = null; LA.rail.picked = null; clearImage();
+    if (S.busy) return; S.history = []; S.convKey = null; LA.rail.picked = null; clearImage(); E.chips = []; paintChips(); closePick(false);
+    S.used = null; S.last = null; S.written = 0; S.est = false;
     hint("New conversation. Auto will pick a model again.");
-    document.querySelectorAll("#messages .msg, #messages .notice").forEach((e) => e.remove()); LA.paintRail(); applyThinking(); $("input").focus();
+    document.querySelectorAll("#messages .msg, #messages .notice, #messages .compact-mark").forEach((e) => e.remove()); LA.paintRail(); applyThinking(); paintInfo(); $("input").focus();
   });
   $("stopModelBtn").addEventListener("click", async () => {
     $("stopModelBtn").disabled = true;
@@ -312,13 +608,13 @@
 
   LA.chat = {
     init() { LA.reticle($("reticle")); },
-    show() { S.sig = ""; this.onState(); setTimeout(() => $("input").focus(), 50); },
+    show() { S.sig = ""; this.onState(); loadEnvs(); setTimeout(() => $("input").focus(), 50); },
     onState() {
       if (!LA.state) return;
       LA.rail.mode = S.mode;
-      buildRail(); applyVoice(); applyThinking(); emptyState();
+      buildRail(); applyVoice(); applyThinking(); paintInfo(); emptyState();
       const dis = !models().length;
-      $("input").disabled = dis; $("attach").disabled = dis;
+      $("input").disabled = dis; $("attach").disabled = dis; $("attachFile").disabled = dis;
       LA.paintRail(); updateSend();
       if (LA.state.loading && !S.busy) hint("A model is loading…");
     },

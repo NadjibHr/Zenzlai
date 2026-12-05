@@ -85,10 +85,62 @@
 </aside>
 
 <main>
-  <header class="strip"><span><i class="led" id="led"></i><b id="stripState">Standby</b></span><span>Model <b id="stripModel">none</b></span><span id="stripModeWrap">Mode <b id="stripMode">auto</b></span><span id="stripBusy"></span><span>Offline link</span></header>
+  <header class="strip"><span><i class="led" id="led"></i><b id="stripState">Standby</b></span><span>Model <b id="stripModel">none</b></span><span id="stripModeWrap">Mode <b id="stripMode">auto</b></span><span id="stripBusy"></span><span>Offline link</span><button class="info-toggle chat-only" id="infoToggle" type="button" aria-label="Session info" aria-controls="info" aria-expanded="false">Info</button></header>
 
   <!-- chat -->
   <section class="chat-view" id="chatView">
+    <aside class="info" id="info" aria-label="Session info" hidden>
+      <div class="voice-box" id="envBox">
+        <label class="think-label" for="envSelect">Environment</label>
+        <select class="hf-select" id="envSelect"><option value="">No environment</option></select>
+        <dl class="info-list" id="envRows" hidden>
+          <div><dt>Folder</dt><dd><span id="envFolder">None</span> <button class="btn small quiet" type="button" id="envFolderEdit" aria-label="Edit the folder">Edit</button></dd></div>
+          <div><dt>Instructions</dt><dd><span id="envInstr">None</span> <button class="btn small quiet" type="button" id="envInstrEdit" aria-label="Edit the instructions">Edit</button></dd></div>
+          <div><dt>Memory</dt><dd><span id="envMem">None</span> <button class="btn small quiet" type="button" id="envMemEdit" aria-label="Edit the memory">Edit</button></dd></div>
+        </dl>
+        <div class="env-actions" id="envActions">
+          <button class="btn small" type="button" id="envNew">New</button>
+          <button class="btn small" type="button" id="envRename" hidden>Rename</button>
+          <button class="btn small danger" type="button" id="envDelete" hidden>Delete</button>
+        </div>
+        <div class="env-panel" id="envPanel" hidden></div>
+        <p class="env-msg" id="envMsg" role="status"></p>
+      </div>
+      <div class="voice-box">
+        <span class="think-label">Context</span>
+        <p class="info-line"><span id="infoCtx">No answer yet</span><b id="infoPct"></b></p>
+        <div class="meter" id="infoBar" role="img" aria-label="Context used"><i></i></div>
+        <p class="info-warn" id="infoWarn" hidden>Nearly full. Compact the conversation or start a new one.</p>
+        <div class="env-actions"><button class="btn small" type="button" id="compactBtn" aria-describedby="compactNote" disabled>Compact</button></div>
+        <p class="env-msg" id="compactNote"></p>
+      </div>
+      <div class="voice-box">
+        <span class="think-label">Last answer</span>
+        <dl class="info-list">
+          <div><dt>Tokens written</dt><dd id="infoOut">-</dd></div>
+          <div id="infoThinkRow" hidden><dt>Of which thinking</dt><dd id="infoThink">-</dd></div>
+          <div><dt>Speed</dt><dd id="infoSpeed">-</dd></div>
+          <div><dt>Time taken</dt><dd id="infoSecs">-</dd></div>
+          <div><dt>Tokens read</dt><dd id="infoRead">-</dd></div>
+        </dl>
+      </div>
+      <div class="voice-box">
+        <span class="think-label">Model</span>
+        <dl class="info-list">
+          <div><dt>Name</dt><dd id="infoModel">-</dd></div>
+          <div><dt>Context size</dt><dd id="infoSize">-</dd></div>
+          <div><dt>Setup</dt><dd id="infoTuned">-</dd></div>
+          <div><dt>Thinking</dt><dd id="infoThinkSet">-</dd></div>
+        </dl>
+      </div>
+      <div class="voice-box">
+        <span class="think-label">This conversation</span>
+        <dl class="info-list">
+          <div><dt>Messages</dt><dd id="infoMsgs">0</dd></div>
+          <div><dt>Tokens written</dt><dd id="infoTotal">0</dd></div>
+        </dl>
+      </div>
+    </aside>
     <section class="thread" id="thread" aria-live="polite" aria-label="Conversation">
       <div class="col" id="messages">
         <div class="empty" id="empty">
@@ -105,6 +157,15 @@
 
     <section class="composer">
       <div class="col">
+        <div class="file-pick" id="filePick" role="group" aria-label="Attach a file from the environment folder" hidden>
+          <div class="textbox"><input type="search" id="fileFind" aria-label="Find a file" placeholder="Type part of a file name" autocomplete="off" spellcheck="false"></div>
+          <p class="env-msg" id="fileNote" role="status"></p>
+          <ul class="file-list" id="fileList" aria-label="Text files in the folder"></ul>
+        </div>
+        <div class="file-row" id="fileRow" hidden>
+          <button class="btn small" type="button" id="attachFile" aria-expanded="false" aria-controls="filePick">Attach a file</button>
+          <ul class="file-chips" id="fileChips" aria-label="Attached files"></ul>
+        </div>
         <div class="attached" id="attached" hidden><span id="attachedThumb"></span><span id="attachedName"></span><button type="button" id="detach">Remove</button></div>
         <canvas class="wave" id="wave" width="1200" height="96" hidden></canvas>
         <div class="bar" id="bar">
