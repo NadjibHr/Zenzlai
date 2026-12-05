@@ -53,7 +53,17 @@ Nothing you type is sent to the internet.
 - Voice input: speak your prompt in French or English; it can be switched off at any time
 - A **Thinking** setting for models that think before answering: **Off** answers at once, **Short** (the default) thinks briefly, **Long** thinks at length for hard problems. Your choice is remembered.
 - Attach a picture (schematic, screenshot, photo) for models that read images
+- An **Info** panel on the right shows how full the model's memory (its context) is, the speed and size of the last answer, and the model's settings; you can hide it at any time
+- **Compact**, in the **Info** panel, frees the model's memory in a long conversation: the model writes a summary of the conversation so far and continues from it and your last exchange. The summary is written by the model, so some details can be lost; you can open it to check.
 - One model is loaded at a time; closing the window stops it and frees the memory
+
+**Keeps your projects apart with environments**
+
+- An **environment** is like a workspace for one project. You create it and choose it at the top of the **Info** panel.
+- Its **instructions** tell the model how to work there, for example what the project is about or how to answer
+- Its **memory** is a list of short notes that you write yourself; they are sent with every message
+- It can have a folder on your computer. **Attach a file** lists the text files in that folder, and the ones you pick are added to your message (up to 5 at a time)
+- Zenzlai reads only the files you attach. To show the list, it looks at file names and sizes, and at the first lines of files whose name has no type (such as README). It never creates, changes or deletes anything in the folder.
 
 **Stays private**
 
@@ -116,7 +126,7 @@ To stop Zenzlai, close that window. This stops the AI model and frees the memory
 1. Close the Zenzlai window.
 2. In the Zenzlai folder, double-click **Uninstall.cmd** (Windows) or **Uninstall.command** (Mac). On a Mac, if macOS blocks it, unblock it the same way as Install.command.
 3. The window lists everything it is going to delete, with sizes. Nothing is deleted until you type `YES` and press Return. Anything else cancels.
-4. It removes only what Zenzlai installed: the models it downloaded, its engine, voice and log files, its settings, the program's own Python and, on Windows, the Zenzlai icon on your Desktop. Anything else it finds in those folders is kept, and the window lists what it keeps and why. If Zenzlai's settings file is missing, it cannot tell its own models from yours, so it keeps the folder and asks you to check it yourself.
+4. It removes only what Zenzlai installed: the models it downloaded, its engine, voice and log files, its settings and your environments (never the folders you chose for them), the program's own Python and, on Windows, the Zenzlai icon on your Desktop. Anything else it finds in those folders is kept, and the window lists what it keeps and why. If Zenzlai's settings file is missing, it cannot tell its own models from yours, so it keeps the folder and asks you to check it yourself.
 5. The small helper called `uv` is removed only if Zenzlai installed it and you do not use it for anything else. If it was already on your computer, it is not touched.
 6. When the window says so, close it and put the Zenzlai folder in the Recycle Bin (Windows) or the Trash (Mac).
 
