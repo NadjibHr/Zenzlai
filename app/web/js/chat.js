@@ -48,7 +48,7 @@
     if (S.mode !== "auto" && !list.some((m) => m.model_id === S.mode)) S.mode = "auto";
     LA.orbit.build(list);
     const row = (k, name, use, badge) => h("label", { class: "model", "data-k": k },
-      h("input", { type: "radio", name: "model", value: k, checked: k === S.mode, onchange: () => { S.mode = k; LA.rail.mode = k; LA.paintRail(); } }),
+      h("input", { type: "radio", name: "model", value: k, checked: k === S.mode, onchange: () => { S.mode = k; LA.rail.mode = k; LA.paintRail(); applyThinking(); } }),
       h("span", null, h("span", { class: "dot" }), h("b", null, name, h("em", { class: "tag", text: "Loaded" })), h("i", null, badge, use)));
     const box = LA.clear($("models"));
     box.append(row("auto", "Auto", "picks from your first prompt"));
@@ -90,6 +90,28 @@
     S.voiceBusy = false;
     await LA.refresh(); applyVoice();
   });
+
+  /* ---------- thinking choice ---------- */
+  const THINK_OFF = "Answers at once, without thinking first.";
+  const thinkRadios = () => document.querySelectorAll('#thinkGroup input[name="thinking"]');
+  S.think = ["off", "short", "long"].includes(LA.store.get("la.thinking")) ? LA.store.get("la.thinking") : "short";
+  function thinkText(choice, caps, known) {
+    if (choice === "off") return THINK_OFF;
+    const n = caps && caps[choice];
+    if (!n) return "";
+    return `Thinks up to ${n.toLocaleString("en-US")} tokens before answering${known ? "" : ", less on some models"}.`;
+  }
+  function applyThinking() {
+    // the caps come from the server, which works them out per model exactly as it sends them
+    const id = S.mode !== "auto" ? S.mode : S.convKey, m = id ? LA.model(id) : null, none = !!(m && m.thinking === false);
+    const caps = m ? m.thinking_caps : LA.state && LA.state.thinking_caps;
+    thinkRadios().forEach((r) => {
+      r.disabled = none; r.checked = r.value === S.think;
+      r.parentElement.title = none ? "" : thinkText(r.value, caps, !!m);
+    });
+    $("thinkHint").textContent = none ? "This model has no thinking mode." : thinkText(S.think, caps, !!m);
+  }
+  thinkRadios().forEach((r) => r.addEventListener("change", () => { S.think = r.value; LA.store.set("la.thinking", S.think); applyThinking(); }));
 
   /* ---------- conversation ---------- */
   function addUser(text, image) {
@@ -154,7 +176,7 @@
         }
       }
       if (image && !vision(id)) throw new Error(`${LA.name(id)} cannot read pictures. Choose a model that reads pictures, or switch to Auto.`);
-      S.convKey = id; LA.rail.picked = id; LA.paintRail();
+      S.convKey = id; LA.rail.picked = id; LA.paintRail(); applyThinking();
       await ensureModel(id);
       S.history.push({ role: "user", content: image ? [{ type: "image_url", image_url: { url: image } }, { type: "text", text }] : text });
       ai = addAi();
@@ -180,7 +202,7 @@
   }
   async function stream(id, el, acc) {
     S.abort = new AbortController();
-    const r = await fetch("/api/chat", { method: "POST", body: JSON.stringify({ model_id: id, messages: S.history }), signal: S.abort.signal });
+    const r = await fetch("/api/chat", { method: "POST", body: JSON.stringify({ model_id: id, messages: S.history, thinking: S.think }), signal: S.abort.signal });
     if (!r.ok) { const err = new Error((await r.json().catch(() => ({}))).error || "The model did not answer."); err.status = r.status; throw err; }
     const reader = r.body.getReader(), dec = new TextDecoder(), box = el.querySelector(".text");
     let buf = "", out = "", speed = 0, started = 0, thought = false;
@@ -197,7 +219,7 @@
         if (d.content) { if (!out) started = Date.now(); out += d.content; acc.out = out; box.innerHTML = md(out); scrollDown(); }
       }
     }
-    if (!out.trim()) throw new Error("The model returned no answer text. It may have used its whole budget thinking; try again or choose another model.");
+    if (!out.trim()) throw new Error("The model returned no answer text. It may have used its whole budget thinking; set Thinking to Off or Short and try again, or choose another model.");
     const secs = ((Date.now() - started) / 1000).toFixed(0);
     el.querySelector(".stamp").innerHTML = `<span class="who">${esc(LA.name(id))}</span><span>${speed ? Math.round(speed) + " tokens/s" : ""}</span><span>${secs} s</span>`;
     return out;
@@ -270,7 +292,7 @@
   $("newBtn").addEventListener("click", () => {
     if (S.busy) return; S.history = []; S.convKey = null; LA.rail.picked = null; clearImage();
     hint("New conversation. Auto will pick a model again.");
-    document.querySelectorAll("#messages .msg, #messages .notice").forEach((e) => e.remove()); LA.paintRail(); $("input").focus();
+    document.querySelectorAll("#messages .msg, #messages .notice").forEach((e) => e.remove()); LA.paintRail(); applyThinking(); $("input").focus();
   });
   $("stopModelBtn").addEventListener("click", async () => {
     $("stopModelBtn").disabled = true;
@@ -294,7 +316,7 @@
     onState() {
       if (!LA.state) return;
       LA.rail.mode = S.mode;
-      buildRail(); applyVoice(); emptyState();
+      buildRail(); applyVoice(); applyThinking(); emptyState();
       const dis = !models().length;
       $("input").disabled = dis; $("attach").disabled = dis;
       LA.paintRail(); updateSend();

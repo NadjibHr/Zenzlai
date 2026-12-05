@@ -64,6 +64,16 @@
     <p class="voice-hint" id="voiceHint"></p>
   </div>
 
+  <div class="voice-box think-box chat-only">
+    <span class="think-label" id="thinkLabel">Thinking</span>
+    <div class="seg" id="thinkGroup" role="radiogroup" aria-labelledby="thinkLabel" aria-describedby="thinkHint">
+      <label><input type="radio" name="thinking" value="off"><span>Off</span></label>
+      <label><input type="radio" name="thinking" value="short"><span>Short</span></label>
+      <label><input type="radio" name="thinking" value="long"><span>Long</span></label>
+    </div>
+    <p class="voice-hint" id="thinkHint"></p>
+  </div>
+
   <div class="rail-actions">
     <button class="btn btn-rail" id="newBtn" type="button">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>New conversation</button>
