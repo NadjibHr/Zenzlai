@@ -1,6 +1,6 @@
 /* Chat: conversation column, composer and the session info panel. */
 .chat-view { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
-.thread { grid-column: 1; grid-row: 1; overflow-y: auto; padding: 2rem 2.5rem 1.5rem; scroll-behavior: smooth; }
+.thread { grid-column: 1; grid-row: 1; overflow-y: auto; padding: 2rem 2.5rem 1.5rem; scroll-behavior: smooth; scrollbar-gutter: stable; }
 .col { max-width: 72ch; margin: 0 auto; display: grid; gap: 1rem; }
 
 .empty { display: grid; gap: 1rem; padding: 6vh 0 0; max-width: 40rem; }
@@ -38,7 +38,7 @@
 .thinking { display: inline-flex; align-items: center; gap: .625rem; color: var(--ink-2); font: 400 .875rem/1.2 var(--body); }
 
 /* ---------- composer ---------- */
-.composer { grid-column: 1; grid-row: 2; padding: .75rem 2.5rem 1.25rem; border-top: 1px solid var(--line); }
+.composer { grid-column: 1; grid-row: 2; padding: .75rem 2.5rem 1.25rem; border-top: 1px solid var(--line); overflow: hidden; scrollbar-gutter: stable; }   /* same gutter as the thread, so both columns line up */
 .composer .col { gap: .5rem; }
 .wave { width: 100%; height: 3.2rem; display: block; }
 .hint { min-height: 1.2rem; font: 400 .8125rem/1.45 var(--body); color: var(--ink-2); margin: 0; }
