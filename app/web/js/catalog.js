@@ -70,23 +70,24 @@
     const rows = [];                            // {mid, vid, input}
     const pickBtns = [];
     const cards = {};                           // model_id -> {details, none}
+    const table = h("table", { class: "dtable cat-table" }, h("thead", null, h("tr", null,
+      ["Model", "Version", "Verdict", "Why", "Choose"].map((t) => h("th", { scope: "col", text: t })))));
+    const group = (title, count, blurb, models) => {
+      const head = h("th", { colspan: "5", scope: "colgroup" }, h("span", { class: "group-name" }, title, count ? [" · ", h("span", { class: "num", text: String(count) })] : null),
+        blurb ? h("span", { class: "caption", text: blurb }) : null);
+      table.append(h("tbody", { class: "cat-group" }, h("tr", { class: "group-row" }, head), models.map(card)));
+    };
     GROUPS.forEach(([role, title, blurb]) => {
       const models = data.models.filter((m) => ((m.roles || [])[0] || "chat") === role);
-      if (!models.length) return;
-      const group = h("section", { class: "cat-group", "aria-label": title }, h("div", { class: "sec-title", text: title + " · " + models.length }), h("p", { class: "caption", text: blurb }));
-      models.forEach((m) => group.append(card(m)));
-      list.append(group);
+      if (models.length) group(title, models.length, blurb, models);
     });
     const known = new Set(GROUPS.map((g) => g[0]));
     const others = data.models.filter((m) => !known.has((m.roles || [])[0]));
-    if (others.length) {
-      const group = h("section", { class: "cat-group" }, h("div", { class: "sec-title", text: "Other" }));
-      others.forEach((m) => group.append(card(m)));
-      list.append(group);
-    }
-    if (!data.models.length) list.append(h("div", { class: "empty-state", text: "The catalogue is empty." }));
+    if (others.length) group("Other", 0, "", others);
+    if (data.models.length) list.append(h("div", { class: "table-wrap" }, table));
+    else list.append(h("div", { class: "empty-state", text: "The catalogue is empty." }));
 
-    function radioRow(m, v, recId) {
+    function radio(m, v, recId) {
       const x = byModel[m.id].ev[v.id] || { verdict: "no", reason: "" };
       const have = m.installed_variant === v.id;
       const size = bytesOf(m.id, v.id), isRec = recId === v.id;
@@ -94,29 +95,33 @@
       if (x.verdict === "no" || have) input.disabled = true;
       input.checked = have ? false : sel.get(m.id) === v.id;
       input.addEventListener("click", () => { choose(m.id, sel.get(m.id) === v.id ? null : v.id); });   // clicking the chosen one again chooses none
+      rows.push({ mid: m.id, vid: v.id, input });
+      return { x, have, size, isRec, input };
+    }
+    function verdictMark(x) { return h("span", { class: "verdict " + x.verdict, text: VERDICT[x.verdict] }); }
+
+    function radioRow(m, v, recId) {
+      const { x, have, size, input } = radio(m, v, recId);
       let hint = null;
-      if (!isRec && recId) {
+      if (recId) {
         const rs = bytesOf(m.id, recId);
         hint = size < rs ? "Smaller, faster, less precise" : size > rs ? "Larger, more precise" : null;
       }
       const main = h("span", { class: "v-main" },
         h("span", { class: "v-size", text: F.gb(size) }),
-        isRec ? null : h("span", { class: "v-q", text: v.quant }),
-        h("span", { class: "badge " + x.verdict, text: VERDICT[x.verdict] }),
-        isRec ? h("span", { class: "badge pickmark", text: "Recommended" }) : null,
+        h("span", { class: "v-q", text: v.quant }),
+        verdictMark(x),
         have ? h("span", { class: "badge have", text: "Installed" }) : null,
-        hint ? h("span", { class: "v-hint", text: hint }) : null,
-        isRec ? h("span", { class: "v-short", text: shortReason(x) }) : null);
-      const reason = !isRec && x.reason ? h("span", { class: "v-reason", text: x.reason }) : null;
-      const label = h("label", { class: "variant" + (isRec ? " rec" : "") + (x.verdict === "no" ? " is-no" : "") + (have ? " is-have" : ""), title: x.reason || null }, input, main, reason);
-      rows.push({ mid: m.id, vid: v.id, input });
+        hint ? h("span", { class: "v-hint", text: hint }) : null);
+      const reason = x.reason ? h("span", { class: "v-reason", text: x.reason }) : null;
+      const label = h("label", { class: "variant" + (x.verdict === "no" ? " is-no" : "") + (have ? " is-have" : ""), title: x.reason || null }, input, main, reason);
       return h("li", null, label);
     }
 
     function card(m) {
       const e = m.evaluation;
       const recId = recommended(m);
-      const head = h("div", { class: "mcard-head" },
+      const name = h("div", { class: "mcard-head" },
         h("h3", { class: "mname", text: m.name }),
         m.uncensored ? h("span", { class: "badge unc", text: "Uncensored" }) : null,
         m.vision ? h("span", { class: "badge eye", text: "Reads pictures" }) : null,
@@ -136,16 +141,20 @@
       });
       const none = h("button", { class: "btn small quiet none", type: "button", title: "Do not install any version of " + m.name, onclick: () => choose(m.id, null) }, "Don't install");
       picks.append(none);
-      head.append(picks);
 
       const sorted = m.variants.slice().sort((a, b) => bytesOf(m.id, a.id) - bytesOf(m.id, b.id));
-      const ul = h("ul", { class: "variants" });
-      if (recId) ul.append(radioRow(m, m.variants.find((v) => v.id === recId), recId));
-      else {
-        const why = ((byModel[m.id].ev[(sorted[0] || {}).id]) || {}).reason || "";
-        ul.append(h("li", null, h("div", { class: "variant is-no nofit", title: why || null },
-          h("span", { class: "v-main" }, h("span", { class: "v-size", text: "Won't fit on this computer" })),
-          h("span", { class: "v-reason", text: why || "Too big for this computer" }))));
+      let version, verdict, why;
+      if (recId) {
+        const { x, have, size, input } = radio(m, m.variants.find((v) => v.id === recId), recId);
+        version = [h("label", { class: "pick-size", title: x.reason || null }, input, h("span", { class: "v-size", text: F.gb(size) })),
+          h("span", { class: "v-sub" }, h("span", { text: "Recommended" }), have ? h("span", { class: "badge have", text: "Installed" }) : null)];
+        verdict = verdictMark(x);
+        why = h("span", { title: x.reason || null, text: shortReason(x) });
+      } else {
+        const why0 = ((byModel[m.id].ev[(sorted[0] || {}).id]) || {}).reason || "";
+        version = h("span", { class: "v-none", text: "Won't fit on this computer" });
+        verdict = verdictMark({ verdict: "no" });
+        why = h("span", { title: why0 || null, text: why0 || "Too big for this computer" });
       }
       const rest = sorted.filter((v) => v.id !== recId);
       let details = null;
@@ -156,7 +165,12 @@
       }
       cards[m.id] = { details, none };
       const repo = m.custom ? h("p", { class: "repo-line", text: "huggingface.co/" + ((m.source || {}).repo || "") }) : null;
-      return h("article", { class: "mcard" }, head, h("p", { class: "mdesc", text: m.description || "" }), repo, ul, details);
+      return h("tr", { class: "mrow" },
+        h("td", { class: "c-model" }, name, h("p", { class: "mdesc", text: m.description || "" }), repo, details),
+        h("td", { "data-label": "Version" }, version),
+        h("td", { "data-label": "Verdict" }, verdict),
+        h("td", { class: "c-why", "data-label": "Why" }, why),
+        h("td", { "data-label": "Choose" }, picks));
     }
 
     let voiceInput = null;
@@ -232,8 +246,8 @@
       if (voice && !data.voice.installed) parts.push("voice");
       if (t && !data.engine.installed && (sel.size || voice)) parts.push("engine " + F.gb(data.engine.size_bytes));
       LA.clear(txt); LA.clear(confirmBox);
-      const left = t ? `Download size: ${F.gb(t)}` + (parts.length ? ` (${parts.join(" + ")})` : "") : "Nothing selected yet.";
-      txt.append(h("span", null, [left, freeBytes ? `free on this drive: ${F.gb(freeBytes)}` : ""].filter(Boolean).join(" · ")));
+      const free = freeBytes ? (t ? ` · free on this drive: ${F.gb(freeBytes)}` : ` Free on this drive: ${F.gb(freeBytes)}.`) : "";
+      txt.append(h("span", null, (t ? `Download size: ${F.gb(t)}` + (parts.length ? ` (${parts.join(" + ")})` : "") : "Nothing selected yet.") + free));
       replaced().forEach((r) => txt.append(h("span", { class: "repl", text: replText(r) })));
       if (t && freeBytes) {
         meter.className = "meter" + (over ? " over" : "");

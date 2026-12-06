@@ -6,7 +6,7 @@
   const W = (LA.wizard = { step: 0, catalog: null, jobIds: [], selection: null, snap: {}, tuneStarted: false, skipped: false, fromDownload: false, ticks: 0, autoTimer: 0, tuneError: null });
   const body = () => LA.$("wzBody");
 
-  const CHECK = () => LA.svg("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 3, "stroke-linecap": "round", "stroke-linejoin": "round" }, LA.svg("path", { d: "M5 12.5l4.5 4.5L19 7.5" }));
+  const CHECK = () => LA.svg("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 1.75, "stroke-linecap": "round", "stroke-linejoin": "round" }, LA.svg("path", { d: "M5 12.5l4.5 4.5L19 7.5" }));
 
   function stepper() {
     const ol = LA.clear(LA.$("stepper"));
@@ -18,9 +18,7 @@
   }
 
   function head(title, lead) {
-    const svg = LA.svg("svg", { class: "mini-reticle", viewBox: "0 0 400 400", "aria-hidden": "true" });
-    LA.reticle(svg);
-    return h("div", { class: "wz-head" }, svg, h("div", null, h("h1", { text: title }), lead ? h("p", { text: lead }) : null));
+    return h("div", { class: "wz-head" }, h("div", null, h("h1", { text: title }), lead ? h("p", { text: lead }) : null));
   }
 
   W.go = function (n) {

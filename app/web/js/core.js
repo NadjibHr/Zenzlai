@@ -1,7 +1,7 @@
-/* Shared helpers: DOM builder, formatting, API calls, state polling, the ring instrument. */
+/* Shared helpers: DOM builder, formatting, API calls, state polling, the model status in the top bar. */
 (function () {
   "use strict";
-  const LA = (window.LA = { state: null, jobs: [], needJobs: false, offline: false, rail: { docking: null, rec: false, picked: null, mode: "auto" } });
+  const LA = (window.LA = { state: null, jobs: [], needJobs: false, offline: false, rail: { docking: null, dockStart: 0, rec: false } });
   const $ = (id) => document.getElementById(id);
   LA.$ = $;
 
@@ -131,83 +131,16 @@
     toastTimer = setTimeout(() => { if (!t.dataset.sticky) t.hidden = true; }, error ? 9000 : 4500);
   };
 
-  /* ---------- turning instruments ---------- */
-  function ticks(g, cx, cy, r1, r0, step, every, strongStart) {
-    for (let a = 0; a < 360; a += step) {
-      const strong = a % every === 0;
-      g.append(LA.svg("line", { x1: cx, y1: strong ? strongStart : r0, x2: cx, y2: r1, transform: `rotate(${a} ${cx} ${cy})` }));
-    }
-  }
-  LA.reticle = function (svg) {
-    LA.clear(svg);
-    const A = (cls, attrs) => LA.svg("g", { class: cls }, LA.svg("circle", Object.assign({ cx: 200, cy: 200 }, attrs)));
-    const d = LA.svg("g", { class: "r-d", stroke: "#1596ad", "stroke-width": 1.2 });
-    ticks(d, 200, 200, 28, 20, 5, 30, 14);
-    svg.append(d);
-    svg.append(A("r-a", { r: 158, stroke: "#2ee6ff", "stroke-width": 2, "stroke-dasharray": "120 26 14 26", class: "glowline" }));
-    svg.append(A("r-b", { r: 136, stroke: "#ffffff", "stroke-width": 13, "stroke-dasharray": "210 60 34 60", opacity: ".92" }));
-    svg.append(A("r-c", { r: 112, stroke: "#2ee6ff", "stroke-width": 7, "stroke-dasharray": "150 44", class: "glowline" }));
-    svg.append(A("r-a", { r: 92, stroke: "#1596ad", "stroke-width": 1, "stroke-dasharray": "2 7" }));
-    svg.append(A("r-b", { r: 74, stroke: "#ffffff", "stroke-width": 4, "stroke-dasharray": "60 30 110 30" }));
-    svg.append(A("r-c", { r: 56, stroke: "#27e8ae", "stroke-width": 2, "stroke-dasharray": "30 12" }));
-    svg.append(LA.svg("circle", { cx: 200, cy: 200, r: 38, stroke: "#2ee6ff", "stroke-width": 1.5, class: "glowline" }));
-    svg.append(LA.svg("circle", { cx: 200, cy: 200, r: 22, stroke: "#1596ad", "stroke-width": 1 }));
-    svg.append(LA.svg("circle", { cx: 200, cy: 200, r: 5, fill: "#2ee6ff", stroke: "none", class: "glowline" }));
-    svg.append(LA.svg("path", { d: "M200 0v10M200 390v10M0 200h10M390 200h10", stroke: "#2ee6ff", "stroke-width": 2 }));
-  };
-
-  /* ---------- the ring instrument in the rail ---------- */
-  const O = (LA.orbit = { n: 0 });
-  O.init = function () {
-    const g = $("orbitTicks");
-    for (let a = 0; a < 360; a += 6) g.append(LA.svg("line", { x1: 100, y1: a % 30 === 0 ? 6 : 9, x2: 100, y2: 13, transform: `rotate(${a} 100 100)` }));
-  };
-  O.angle = (i, n) => -90 + (i * 360) / Math.max(n, 1);
-  O.build = function (models) {
-    const st = $("stations"); LA.clear(st);
-    const n = models.length; O.n = n;
-    const r = n > 10 ? 4 : n > 7 ? 5 : 6;
-    models.forEach((m, i) => {
-      const a = (O.angle(i, n) * Math.PI) / 180, x = (100 + 78 * Math.cos(a)).toFixed(1), y = (100 + 78 * Math.sin(a)).toFixed(1);
-      st.append(LA.svg("circle", { class: "halo", "data-k": m.model_id, cx: x, cy: y, r: r + 7 }));
-      const c = LA.svg("circle", { class: "station", "data-k": m.model_id, cx: x, cy: y, r });
-      const t = LA.svg("title"); t.textContent = m.name; c.append(t);
-      st.append(c);
-    });
-  };
-  O.target = (id) => { const i = (LA.state.installed || []).findIndex((m) => m.model_id === id); return i < 0 ? 0 : ((i * 360) / Math.max(O.n, 1)); };
-  const short = (name) => {
-    let s = String(name || "").replace(/\s*Uncensored/i, " U").toUpperCase();
-    if (s.length > 16) s = s.slice(0, 15) + "…";
-    return s;
-  };
+  /* ---------- the loaded model in the top bar ---------- */
   LA.paintRail = function () {
     const st = LA.state; if (!st) return;
     const R = LA.rail, running = st.running, docking = R.docking;
     const shown = docking || running;
-    const orbit = $("orbit");
-    orbit.classList.toggle("docking", !!docking);
-    orbit.classList.toggle("listening", !!R.rec);
-    const pickedId = docking || (R.mode !== "auto" ? R.mode : R.picked);
-    document.querySelectorAll(".station").forEach((c) => {
-      const on = c.dataset.k === running && !docking;
-      c.classList.toggle("docked", on);
-      c.classList.toggle("picked", c.dataset.k === pickedId);
-      c.setAttribute("r", on ? 7.5 : (O.n > 10 ? 4 : O.n > 7 ? 5 : 6));
-    });
-    document.querySelectorAll(".halo").forEach((c) => c.classList.toggle("on", c.dataset.k === running && !docking));
     document.querySelectorAll(".model").forEach((l) => l.classList.toggle("docked", l.dataset.k === running && !docking));
-    const name = shown ? LA.name(shown) : "";
-    const label = short(name) || "STANDBY";
-    const cn = $("coreName"); cn.textContent = label;
-    cn.setAttribute("font-size", label.length <= 8 ? 15 : label.length <= 11 ? 12.5 : 10);
-    const state = docking ? "Loading" : R.rec ? "Listening" : running ? "Loaded" : "No model";
-    if (!docking) $("coreState").textContent = state.toUpperCase();
-    $("dockState").textContent = shown ? `${name}: ${state.toLowerCase()}` : "No model loaded";
-    $("orbitTitle").textContent = docking ? `Loading ${name}` : running ? `${name} is loaded` : "No model loaded";
-    $("stripState").textContent = state;
-    $("stripModel").textContent = shown ? name : "none";
-    $("stripMode").textContent = R.mode === "auto" ? "auto" : "manual";
+    const secs = docking && R.dockStart ? Math.round((Date.now() - R.dockStart) / 1000) : 0;
+    const state = docking ? `loading, ${secs} s` : R.rec ? "listening" : running ? "loaded" : "";
+    $("stripModel").textContent = shown ? LA.name(shown) : "";
+    $("stripState").textContent = shown ? "· " + state : R.rec ? "Listening" : "No model loaded";
     $("led").className = "led" + (docking ? " busy" : R.rec ? " rec" : running ? " on" : "");
     $("stripBusy").textContent = st.busy === "tuning" ? "Optimising" : st.busy === "testing" ? "Testing quality" : st.busy === "downloading" ? "Downloading" : "";
     $("stopModelBtn").disabled = !running || !!LA.rail.locked || st.busy === "testing" || st.busy === "tuning";

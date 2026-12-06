@@ -31,6 +31,16 @@
     if (date) span.append(" · tested " + date);
     return span;
   }
+  const PAD_TPS = 10;
+  function speedPads(tps, n) {
+    const row = h("span", { class: "pads speed", role: "img", "aria-label": `Speed: ${Math.round(tps)} tokens/s` });
+    row.style.setProperty("--n", n);
+    for (let i = 0; i < n; i++) {
+      const f = Math.max(0, Math.min(1, tps / PAD_TPS - i)), pad = h("i", { class: f >= 1 ? "full" : null });
+      pad.style.setProperty("--f", f.toFixed(3)); row.append(pad);
+    }
+    return row;
+  }
   function qualityNode(q) {
     const dates = TESTS.filter((t) => q[t] && q[t].date).map((t) => q[t].date).sort();
     return scoreNode(q, dates.length ? dates[dates.length - 1] : "", (q.code || {}).strict);
@@ -95,7 +105,7 @@
     const el = LA.$("mvCustom");
     const input = h("input", { type: "text", id: "hfRepo", spellcheck: "false", autocomplete: "off", placeholder: "owner/name or huggingface.co/owner/name",
       "aria-label": "Hugging Face model address", "aria-describedby": "hfHelp" });
-    const go = h("button", { class: "btn primary", type: "button", id: "hfGo" }, "Look it up");
+    const go = h("button", { class: "btn", type: "button", id: "hfGo" }, "Look it up");
     const out = h("div", { id: "hfOut" });
     const mark = (on) => { input.setAttribute("aria-invalid", on ? "true" : "false"); input.parentNode.classList.toggle("bad", on); };
     C.mark = mark;
@@ -269,7 +279,7 @@
     results.forEach((r) => body.append(h("tr", null,
       h("td", { text: TEST_NAME[r.test] || r.test }),
       h("td", { text: r.question }),
-      h("td", { class: r.ok ? "okc" : "badc", text: r.ok ? "✓ Right" : "✗ Wrong" + (r.note ? " · " + r.note : "") }))));
+      h("td", { class: r.ok ? "okc" : "badc" }, h("span", { class: r.ok ? "qw" : "qw bad", text: r.ok ? "Right" : "Wrong" }), !r.ok && r.note ? " · " + r.note : null))));
     const wrap = h("div", { class: "trials-wrap" }, h("table", { class: "trials" },
       h("thead", null, h("tr", null, h("th", { text: "Test" }), h("th", { text: "Question" }), h("th", { text: "Result" }))), body));
     setTimeout(() => { wrap.scrollTop = wrap.scrollHeight; }, 0);
@@ -457,50 +467,63 @@
     M.sig = sig;
     LA.clear(el).append(h("div", { class: "sec-title", text: "On this computer · " + st.installed.length }));
     if (!st.installed.length) el.append(h("div", { class: "empty-state" }, h("p", { text: "No models are installed." })));
+    const measured = (m) => m.tuned && m.gen_tps;
+    // one scale for every model, so their rows compare by eye; long enough for the fastest
+    const pads = Math.max(1, ...st.installed.filter(measured).map((m) => Math.ceil(m.gen_tps / PAD_TPS)));
+    const body = h("tbody");
     st.installed.forEach((m) => {
       const info = variantInfo(m);
-      const stats = h("div", { class: "ic-stats" },
-        m.ctx ? h("span", { title: F.ctxTitle(m.ctx), text: F.pagesText(m.ctx) }) : null,
-        m.tuned ? (m.gen_tps ? h("span", { title: "Speed measured while optimising", text: F.speedText(m.gen_tps) }) : h("span", { class: "warn", text: "Speed not measured yet" }))
-          : null,
-        m.tuned ? h("span", { text: "Optimised for this computer" }) : null,
-        info.quant ? h("span", { text: info.quant + (info.bytes ? " · " + F.gb(info.bytes) : "") }) : null,
-        m.quality ? h("span", { class: "q-scores" }, qualityNode(m.quality)) : h("span", { text: "Quality not tested yet" }));
-      const card = h("div", { class: "icard" },
-        h("div", { class: "ic-name" }, h("h3", { class: "mname", text: m.name }),
-          m.uncensored ? h("span", { class: "badge unc", text: "Uncensored" }) : null,
-          m.vision ? h("span", { class: "badge eye", text: "Reads pictures" }) : null,
-          m.custom ? h("span", { class: "badge custom", text: "Custom" }) : null,
-          m.tuned ? null : h("span", { class: "badge notopt", tabindex: "0", title: "Not optimised yet: this model runs with safe default settings. Press Optimise to tune it for this computer.", text: "Not optimised" }),
-          st.running === m.model_id ? h("span", { class: "badge have", text: "Loaded" }) : null,
-          h("span", { class: "caption", text: LA.roleWords(m) })),
-        stats,
-        m.custom && m.repo ? h("p", { class: "repo-line", text: "huggingface.co/" + m.repo }) : null,
-        m.quality ? h("p", { class: "q-note", text: ROUGH }) : null,
-        h("div", { class: "ic-actions" },
-          h("button", { class: "btn small", type: "button", disabled: !!busy, title: busy ? "Wait for the current work to finish." : "Test this model again on this computer",
-            onclick: async () => { try { const r = await LA.api("/api/tune", { model_ids: [m.model_id] }); M.tuneId = r.job_id; answer(m.model_id); LA.kick(); } catch (e) { LA.toast(e.message, true); } } }, m.tuned ? "Optimise again" : "Optimise"),
-          h("button", { class: "btn small", type: "button", disabled: !!busy, "aria-expanded": String(M.quizAsk === m.model_id),
-            title: busy ? "Wait for the current work to finish." : "Ask this model a few questions with known answers and count the right ones",
-            onclick: () => { M.quizAsk = M.quizAsk === m.model_id ? null : m.model_id; M.quizPick[m.model_id] = new Set(((m.quiz_tests || {}).default) || ["reasoning"]); M.quizStrict[m.model_id] = false; M.sig = ""; renderInstalled(); } }, "Test quality"),
-          h("button", { class: "btn small danger", type: "button", disabled: busy === "tuning" || busy === "testing", onclick: () => { M.confirm = m.model_id; M.sig = ""; renderInstalled(); } }, "Remove")));
-      if (M.quizAsk === m.model_id) card.append(quizChooser(m, busy));
+      const speed = measured(m) ? [speedPads(m.gen_tps, pads), h("span", { class: "sub", title: "Speed measured while optimising" },
+        h("span", { class: "num", text: String(Math.round(m.gen_tps)) }), ` tokens/s · ${F.speedWord(m.gen_tps)}`)]
+        : m.tuned ? h("span", { class: "warn", text: "Speed not measured yet" }) : "-";
+      const actions = h("div", { class: "ic-actions" },
+        h("button", { class: "btn small", type: "button", disabled: !!busy, title: busy ? "Wait for the current work to finish." : "Test this model again on this computer",
+          onclick: async () => { try { const r = await LA.api("/api/tune", { model_ids: [m.model_id] }); M.tuneId = r.job_id; answer(m.model_id); LA.kick(); } catch (e) { LA.toast(e.message, true); } } }, m.tuned ? "Optimise again" : "Optimise"),
+        h("button", { class: "btn small", type: "button", disabled: !!busy, "aria-expanded": String(M.quizAsk === m.model_id),
+          title: busy ? "Wait for the current work to finish." : "Ask this model a few questions with known answers and count the right ones",
+          onclick: () => { M.quizAsk = M.quizAsk === m.model_id ? null : m.model_id; M.quizPick[m.model_id] = new Set(((m.quiz_tests || {}).default) || ["reasoning"]); M.quizStrict[m.model_id] = false; M.sig = ""; renderInstalled(); } }, "Test quality"),
+        h("button", { class: "btn small danger", type: "button", disabled: busy === "tuning" || busy === "testing", onclick: () => { M.confirm = m.model_id; M.sig = ""; renderInstalled(); } }, "Remove"));
+      body.append(h("tr", { class: "mrow" + (st.running === m.model_id ? " is-loaded" : "") },
+        h("td", { class: "c-model" },
+          h("div", { class: "ic-name" }, h("h3", { class: "mname", text: m.name }),
+            st.running === m.model_id ? h("span", { class: "loaded", text: "Loaded" }) : null,
+            m.uncensored ? h("span", { class: "badge unc", text: "Uncensored" }) : null,
+            m.vision ? h("span", { class: "badge eye", text: "Reads pictures" }) : null,
+            m.custom ? h("span", { class: "badge custom", text: "Custom" }) : null,
+            m.tuned ? null : h("span", { class: "badge notopt", tabindex: "0", title: "Not optimised yet: this model runs with safe default settings. Press Optimise to tune it for this computer.", text: "Not optimised" })),
+          info.quant ? h("span", { class: "v-line", text: info.quant + (info.bytes ? " · " + F.gb(info.bytes) : "") }) : null,
+          m.custom && m.repo ? h("p", { class: "repo-line", text: "huggingface.co/" + m.repo }) : null),
+        h("td", { "data-label": "Use", text: LA.roleWords(m) }),
+        h("td", { "data-label": "Context" }, m.ctx ? [h("span", { class: "num", text: m.ctx.toLocaleString("en-US") }), " tokens",
+          h("span", { class: "sub", title: F.ctxTitle(m.ctx), text: F.pagesText(m.ctx) })] : "-"),
+        h("td", { "data-label": "Speed" }, speed),
+        h("td", { "data-label": "Quality" }, m.quality ? h("span", { class: "q-scores" }, qualityNode(m.quality)) : h("span", { class: "sub", text: "Quality not tested yet" })),
+        h("td", { class: "c-actions" }, actions)));
+      const sub = (node) => body.append(h("tr", { class: "sub-row" }, h("td", { colspan: "6" }, node)));
+      if (M.quizAsk === m.model_id) sub(quizChooser(m, busy));
       if (M.confirm === m.model_id) {
         const yes = h("button", { class: "btn small danger", type: "button", onclick: async () => {
           yes.disabled = true;
           try { await LA.api("/api/models/remove", { model_id: m.model_id }); LA.toast(m.name + " was removed."); M.confirm = null; M.catalog = null; M.catSig = ""; await LA.refresh(); loadCatalog(); }
           catch (e) { LA.toast(e.message, true); yes.disabled = false; }
         } }, "Yes, remove it");
-        card.append(h("div", { class: "confirm", role: "alertdialog", "aria-label": "Confirm removal" },
+        sub(h("div", { class: "confirm", role: "alertdialog", "aria-label": "Confirm removal" },
           h("span", { text: `Remove ${m.name}?` + (info.bytes ? ` This deletes about ${F.gb(info.bytes)} from this computer.` : "") + " You can download it again later." }),
           yes, h("button", { class: "btn small", type: "button", onclick: () => { M.confirm = null; M.sig = ""; renderInstalled(); } }, "Keep it")));
         setTimeout(() => yes.focus(), 0);
       }
-      el.append(card);
     });
+    const anyPads = st.installed.some(measured);
+    if (st.installed.length) el.append(h("div", { class: "table-wrap" }, h("table", { class: "dtable inst-table" },
+      h("thead", null, h("tr", null, h("th", { scope: "col", text: "Model" }), h("th", { scope: "col", text: "Use" }), h("th", { scope: "col", text: "Context" }),
+        h("th", { scope: "col" }, "Speed", anyPads ? h("span", { class: "th-scale" }, " · 1 pad = ", h("span", { class: "num", text: String(PAD_TPS) }), " tokens/s") : null),
+        h("th", { scope: "col", text: "Quality" }), h("th", { scope: "col" }, h("span", { class: "sr-only", text: "Actions" })))), body)));
     const untuned = st.installed.filter((m) => !m.tuned);
-    if (untuned.length) el.append(h("div", { class: "row-actions" }, h("button", { class: "btn small", type: "button", disabled: !!busy,
-      onclick: async () => { try { const r = await LA.api("/api/tune", { model_ids: [] }); M.tuneId = r.job_id; LA.kick(); } catch (e) { LA.toast(e.message, true); } } }, `Optimise ${untuned.length} model${untuned.length > 1 ? "s" : ""} not yet optimised`)));
+    const after = h("div", { class: "row-actions under-table" });
+    if (untuned.length) after.append(h("button", { class: "btn small", type: "button", disabled: !!busy,
+      onclick: async () => { try { const r = await LA.api("/api/tune", { model_ids: [] }); M.tuneId = r.job_id; LA.kick(); } catch (e) { LA.toast(e.message, true); } } }, `Optimise ${untuned.length} model${untuned.length > 1 ? "s" : ""} not yet optimised`));
+    if (st.installed.some((m) => m.quality)) after.append(h("p", { class: "q-note", text: ROUGH }));
+    if (after.childNodes.length) el.append(after);
   }
 
   async function loadCatalog(quiet) {

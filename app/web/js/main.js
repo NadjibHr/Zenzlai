@@ -41,8 +41,6 @@
   });
   window.addEventListener("hashchange", LA.route);
 
-  LA.orbit.init();
-  LA.chat.init();
   LA.start().then(() => {
     if (!LA.state) {
       document.body.dataset.view = "chat";
