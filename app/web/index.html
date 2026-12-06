@@ -77,9 +77,9 @@
   <!-- chat -->
   <section class="chat-view" id="chatView">
     <aside class="info" id="info" aria-label="Session info" hidden>
-      <div class="voice-box" id="envBox">
-        <label class="think-label" for="envSelect">Environment</label>
-        <select class="hf-select" id="envSelect"><option value="">No environment</option></select>
+      <details class="voice-box" data-sec="env" open id="envBox">
+        <summary><span class="think-label">Environment</span></summary>
+        <select class="hf-select" id="envSelect" aria-label="Environment"><option value="">No environment</option></select>
         <dl class="info-list" id="envRows" hidden>
           <div><dt>Folder</dt><dd><span id="envFolder">None</span> <button class="btn small quiet" type="button" id="envFolderEdit" aria-label="Edit the folder">Edit</button></dd></div>
           <div><dt>Instructions</dt><dd><span id="envInstr">None</span> <button class="btn small quiet" type="button" id="envInstrEdit" aria-label="Edit the instructions">Edit</button></dd></div>
@@ -96,18 +96,18 @@
         </div>
         <div class="env-panel" id="envPanel" hidden></div>
         <p class="env-msg" id="envMsg" role="status"></p>
-      </div>
-      <div class="voice-box">
-        <span class="think-label">Context</span>
+      </details>
+      <details class="voice-box" data-sec="ctx" open>
+        <summary><span class="think-label">Context</span></summary>
         <div class="pads" id="infoBar" role="img" aria-label="Context used"></div>
         <p class="info-line"><span id="infoCtx">No answer yet</span><b id="infoPct"></b></p>
         <p class="pad-key" id="infoKey" hidden><span class="key used">used</span><span class="key free">free</span><span id="infoScale"></span></p>
         <p class="info-warn" id="infoWarn" hidden>Nearly full. Compact the conversation or start a new one.</p>
         <div class="env-actions"><button class="btn small" type="button" id="compactBtn" aria-describedby="compactNote" disabled>Compact</button></div>
         <p class="env-msg" id="compactNote"></p>
-      </div>
-      <div class="voice-box">
-        <span class="think-label">Last answer</span>
+      </details>
+      <details class="voice-box" data-sec="last">
+        <summary><span class="think-label">Last answer</span></summary>
         <dl class="info-list">
           <div><dt>Tokens written</dt><dd id="infoOut">-</dd></div>
           <div id="infoThinkRow" hidden><dt>Of which thinking</dt><dd id="infoThink">-</dd></div>
@@ -115,23 +115,23 @@
           <div><dt>Time taken</dt><dd id="infoSecs">-</dd></div>
           <div><dt>Tokens read</dt><dd id="infoRead">-</dd></div>
         </dl>
-      </div>
-      <div class="voice-box">
-        <span class="think-label">Model</span>
+      </details>
+      <details class="voice-box" data-sec="model">
+        <summary><span class="think-label">Model</span></summary>
         <dl class="info-list">
           <div><dt>Name</dt><dd id="infoModel">-</dd></div>
           <div><dt>Context size</dt><dd id="infoSize">-</dd></div>
           <div><dt>Setup</dt><dd id="infoTuned">-</dd></div>
           <div><dt>Thinking</dt><dd id="infoThinkSet">-</dd></div>
         </dl>
-      </div>
-      <div class="voice-box">
-        <span class="think-label">This conversation</span>
+      </details>
+      <details class="voice-box" data-sec="conv">
+        <summary><span class="think-label">This conversation</span></summary>
         <dl class="info-list">
           <div><dt>Messages</dt><dd id="infoMsgs">0</dd></div>
           <div><dt>Tokens written</dt><dd id="infoTotal">0</dd></div>
         </dl>
-      </div>
+      </details>
     </aside>
     <section class="thread" id="thread" aria-live="polite" aria-label="Conversation">
       <div class="col" id="messages">

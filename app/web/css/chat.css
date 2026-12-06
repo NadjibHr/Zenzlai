@@ -85,6 +85,14 @@ textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: el
 }
 .info .voice-box { gap: .5rem; padding: 1.25rem 0; border-bottom: 1px solid var(--line); }
 .info .voice-box:last-child { border-bottom: 0; }
+.info details.voice-box { display: block; padding: 0; }
+.info details[open].voice-box { padding-bottom: 1.25rem; }
+.info details.voice-box > :not(summary) { margin-top: .5rem; }
+.info details.voice-box > summary + * { margin-top: 0; }
+.info summary { display: flex; align-items: center; justify-content: space-between; padding: 1rem 0; cursor: pointer; list-style: none; border-radius: 4px; }
+.info summary::-webkit-details-marker { display: none; }
+.info summary::after { content: ""; width: .4375rem; height: .4375rem; margin-right: .25rem; border-right: 1.5px solid var(--ink-2); border-bottom: 1.5px solid var(--ink-2); transform: rotate(-45deg); transition: transform .15s var(--ease); }
+.info details[open] > summary::after { transform: rotate(45deg); }
 .info-line { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; font: 400 .9375rem/1.4 var(--body); }
 .info-line b { font: 500 .8125rem/1.4 var(--mono); font-variant-numeric: tabular-nums; }
 

@@ -120,6 +120,11 @@
     const v = LA.store.get(infoKey()), open = v === "1" || (v !== "0" && !narrow.matches);
     $("info").hidden = !open; $("infoToggle").setAttribute("aria-expanded", String(open));
   }
+  document.querySelectorAll("#info details").forEach((d) => {
+    const k = "la.sec." + d.dataset.sec, v = LA.store.get(k);
+    if (v) d.open = v === "1";
+    d.addEventListener("toggle", () => LA.store.set(k, d.open ? "1" : "0"));
+  });
   $("infoToggle").addEventListener("click", () => { LA.store.set(infoKey(), $("info").hidden ? "1" : "0"); applyInfo(); });
   narrow.addEventListener("change", applyInfo);
   applyInfo();
