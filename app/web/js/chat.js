@@ -34,7 +34,10 @@
   }
 
   function hint(text, error) { $("hint").textContent = text || ""; $("hint").classList.toggle("error", !!error); }
-  function scrollDown() { const t = $("thread"); t.scrollTop = t.scrollHeight; }
+  let follow = true, hands = 0, dragging = false, lastTop = 0;
+  // "instant": a smooth scroll is still moving when the reader scrolls up, and its late
+  // scroll events would read as "back at the bottom" and switch the following on again.
+  function scrollDown(force) { if (force) follow = true; if (!follow) return; const t = $("thread"); t.scrollTo({ top: t.scrollHeight, behavior: "instant" }); }
   const models = () => (LA.state ? LA.state.installed : []);
   const vision = (id) => { const m = LA.model(id); return !!(m && (m.vision || (m.roles || []).includes("vision"))); };
   const voiceOn = () => { const v = LA.state && LA.state.voice; return !!(v && v.installed && v.enabled); };
@@ -370,7 +373,7 @@
     const el = document.createElement("div"); el.className = "msg user";
     el.innerHTML = (image ? `<img src="${image}" alt="Picture you attached">` : "") + `<div class="bubble">${esc(text)}</div>`;
     if (names.length) el.querySelector(".bubble").prepend(h("span", { class: "bubble-files" }, names.map((n) => h("span", { text: n }))));   // names only: the contents go to the model
-    $("messages").append(el); scrollDown(); return el;
+    $("messages").append(el); scrollDown(true); return el;
   }
   function addAi() {
     const el = document.createElement("div"); el.className = "msg ai";
@@ -663,6 +666,24 @@
   /* ---------- small controls ---------- */
   function autoGrow() { const t = $("input"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 176) + "px"; }
   function clearImage() { S.image = null; $("attached").hidden = true; $("file").value = ""; }
+  // Only the reader's own scrolling decides whether the view follows new text: the scroll events
+  // that the page itself causes (new text, smooth scrolling, a re-rendered answer) are ignored.
+  const touched = () => { hands = Date.now(); };
+  // An upward wheel or key stops the following at once: waiting for the position to change loses
+  // the race against the next piece of text, which would snap the view back down.
+  $("thread").addEventListener("wheel", (e) => { touched(); if (e.deltaY < 0) follow = false; }, { passive: true });
+  $("thread").addEventListener("touchmove", touched, { passive: true });
+  $("thread").addEventListener("keydown", (e) => { touched(); if (["PageUp", "ArrowUp", "Home"].includes(e.key)) follow = false; });
+  $("thread").addEventListener("pointerdown", () => { dragging = true; touched(); });
+  window.addEventListener("pointerup", () => { if (dragging) { dragging = false; touched(); } });
+  $("thread").addEventListener("scroll", () => {
+    const t = $("thread"), top = t.scrollTop;
+    if (dragging || Date.now() - hands <= 800) {
+      if (top < lastTop - 1) follow = false;
+      else if (t.scrollHeight - top - t.clientHeight < 48) follow = true;
+    }
+    lastTop = top;
+  });
   $("input").addEventListener("input", () => { autoGrow(); updateSend(); });
   $("input").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
   $("send").addEventListener("click", () => (S.busy ? S.abort && S.abort.abort() : send()));
