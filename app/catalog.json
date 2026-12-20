@@ -235,6 +235,280 @@
       }
     },
     {
+      "id": "muse-glimmer-15",
+      "name": "Muse Glimmer 1.5",
+      "alias": "muse-glimmer-1.5",
+      "roles": [
+        "reason",
+        "coder"
+      ],
+      "uncensored": false,
+      "vision": false,
+      "thinking": true,
+      "arch": "dense",
+      "intelligence": 6,
+      "description": "The smartest model in this list: strong at code, reasoning and electronics. Text only here. It always thinks briefly before it answers, even with Thinking off.",
+      "variants": [
+        {
+          "id": "iq3_xxs",
+          "quant": "UD-IQ3_XXS",
+          "quality_rank": 1,
+          "repo": "unsloth/Muse-Glimmer-1.5-30B-GGUF",
+          "file": "Muse-Glimmer-1.5-30B-UD-IQ3_XXS.gguf",
+          "size_bytes": 13124419872,
+          "mmproj": null
+        },
+        {
+          "id": "q3_k_xl",
+          "quant": "UD-Q3_K_XL",
+          "quality_rank": 2,
+          "repo": "unsloth/Muse-Glimmer-1.5-30B-GGUF",
+          "file": "Muse-Glimmer-1.5-30B-UD-Q3_K_XL.gguf",
+          "size_bytes": 14115152160,
+          "mmproj": null
+        },
+        {
+          "id": "q4_k_xl",
+          "quant": "UD-Q4_K_XL",
+          "quality_rank": 3,
+          "repo": "unsloth/Muse-Glimmer-1.5-30B-GGUF",
+          "file": "Muse-Glimmer-1.5-30B-UD-Q4_K_XL.gguf",
+          "size_bytes": 15686273120,
+          "mmproj": null
+        },
+        {
+          "id": "q5_k_m",
+          "quant": "UD-Q5_K_M",
+          "quality_rank": 4,
+          "repo": "unsloth/Muse-Glimmer-1.5-30B-GGUF",
+          "file": "Muse-Glimmer-1.5-30B-UD-Q5_K_M.gguf",
+          "size_bytes": 19194299168,
+          "mmproj": null
+        },
+        {
+          "id": "q6_k_xl",
+          "quant": "UD-Q6_K_XL",
+          "quality_rank": 5,
+          "repo": "unsloth/Muse-Glimmer-1.5-30B-GGUF",
+          "file": "Muse-Glimmer-1.5-30B-UD-Q6_K_XL.gguf",
+          "size_bytes": 26245435936,
+          "mmproj": null
+        }
+      ],
+      "recipe": {
+        "base_args": [
+          "-np",
+          "1",
+          "-fa",
+          "on",
+          "--jinja",
+          "-ctk",
+          "q8_0",
+          "-ctv",
+          "q8_0"
+        ],
+        "optional_args": [
+          {
+            "args": [
+              "--load-mode",
+              "none"
+            ],
+            "probe": "--load-mode"
+          },
+          {
+            "args": [
+              "--fit",
+              "on"
+            ],
+            "probe": "--fit"
+          },
+          {
+            "args": [
+              "--fit-target",
+              "128"
+            ],
+            "probe": "--fit-target"
+          },
+          {
+            "args": [
+              "--reasoning-effort",
+              "low"
+            ],
+            "probe": "--reasoning-effort"
+          },
+          {
+            "args": [
+              "--no-reasoning-preserve"
+            ],
+            "probe": "--no-reasoning-preserve"
+          }
+        ],
+        "sampling": [
+          "--temp",
+          "1.0",
+          "--top-p",
+          "0.95",
+          "--top-k",
+          "64"
+        ],
+        "ctx_candidates": [
+          8192,
+          16384,
+          32768,
+          65536,
+          131072
+        ],
+        "min_ctx": 8192,
+        "kv_mb_per_1k_ctx": 14
+      }
+    },
+    {
+      "id": "muse-glimmer-15-uncensored",
+      "name": "Muse Glimmer 1.5 Uncensored",
+      "alias": "muse-glimmer-1.5-uncensored",
+      "roles": [
+        "reason",
+        "coder"
+      ],
+      "uncensored": true,
+      "vision": false,
+      "thinking": true,
+      "arch": "dense",
+      "intelligence": 6,
+      "description": "The same model as Muse Glimmer 1.5, but it answers without refusing requests. Text only here.",
+      "variants": [
+        {
+          "id": "iq3_xxs",
+          "quant": "IQ3_XXS",
+          "quality_rank": 1,
+          "repo": "AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF",
+          "file": "Muse-Glimmer-1.5-30B-Uncensored-IQ3_XXS.gguf",
+          "size_bytes": 11142406592,
+          "mmproj": null
+        },
+        {
+          "id": "iq3_s",
+          "quant": "IQ3_S",
+          "quality_rank": 2,
+          "repo": "AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF",
+          "file": "Muse-Glimmer-1.5-30B-Uncensored-IQ3_S.gguf",
+          "size_bytes": 12524102336,
+          "mmproj": null
+        },
+        {
+          "id": "q3_k_m",
+          "quant": "Q3_K_M",
+          "quality_rank": 3,
+          "repo": "AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF",
+          "file": "Muse-Glimmer-1.5-30B-Uncensored-Q3_K_M.gguf",
+          "size_bytes": 13680542176,
+          "mmproj": null
+        },
+        {
+          "id": "iq4_xs",
+          "quant": "IQ4_XS",
+          "quality_rank": 4,
+          "repo": "AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF",
+          "file": "Muse-Glimmer-1.5-30B-Uncensored-IQ4_XS.gguf",
+          "size_bytes": 15218454464,
+          "mmproj": null
+        },
+        {
+          "id": "q4_k_m",
+          "quant": "Q4_K_M",
+          "quality_rank": 5,
+          "repo": "AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF",
+          "file": "Muse-Glimmer-1.5-30B-Uncensored-Q4_K_M.gguf",
+          "size_bytes": 16935316192,
+          "mmproj": null
+        },
+        {
+          "id": "q5_k_m",
+          "quant": "Q5_K_M",
+          "quality_rank": 6,
+          "repo": "AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF",
+          "file": "Muse-Glimmer-1.5-30B-Uncensored-Q5_K_M.gguf",
+          "size_bytes": 19811400416,
+          "mmproj": null
+        },
+        {
+          "id": "q6_k",
+          "quant": "Q6_K",
+          "quality_rank": 7,
+          "repo": "AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF",
+          "file": "Muse-Glimmer-1.5-30B-Uncensored-Q6_K.gguf",
+          "size_bytes": 22867239904,
+          "mmproj": null
+        }
+      ],
+      "recipe": {
+        "base_args": [
+          "-np",
+          "1",
+          "-fa",
+          "on",
+          "--jinja",
+          "-ctk",
+          "q8_0",
+          "-ctv",
+          "q8_0"
+        ],
+        "optional_args": [
+          {
+            "args": [
+              "--load-mode",
+              "none"
+            ],
+            "probe": "--load-mode"
+          },
+          {
+            "args": [
+              "--fit",
+              "on"
+            ],
+            "probe": "--fit"
+          },
+          {
+            "args": [
+              "--fit-target",
+              "128"
+            ],
+            "probe": "--fit-target"
+          },
+          {
+            "args": [
+              "--reasoning-effort",
+              "low"
+            ],
+            "probe": "--reasoning-effort"
+          },
+          {
+            "args": [
+              "--no-reasoning-preserve"
+            ],
+            "probe": "--no-reasoning-preserve"
+          }
+        ],
+        "sampling": [
+          "--temp",
+          "1.0",
+          "--top-p",
+          "0.95",
+          "--top-k",
+          "64"
+        ],
+        "ctx_candidates": [
+          8192,
+          16384,
+          32768,
+          65536,
+          131072
+        ],
+        "min_ctx": 8192,
+        "kv_mb_per_1k_ctx": 14
+      }
+    },
+    {
       "id": "qwen38-27b",
       "name": "Qwen3.8-27B",
       "alias": "qwen3.8-27b",
@@ -245,6 +519,7 @@
       "vision": false,
       "thinking": true,
       "arch": "dense",
+      "intelligence": 5,
       "description": "Careful step-by-step thinker for maths, electronics, programming logic and hard questions.",
       "variants": [
         {
@@ -393,6 +668,7 @@
       "vision": false,
       "thinking": true,
       "arch": "dense",
+      "intelligence": 5,
       "description": "The same careful thinker as Qwen3.8-27B, but it answers without refusing requests.",
       "variants": [
         {
@@ -541,6 +817,7 @@
       "vision": true,
       "thinking": true,
       "arch": "moe",
+      "intelligence": 4,
       "description": "Fast everyday assistant that thinks before answering and can look at pictures.",
       "variants": [
         {
@@ -704,6 +981,7 @@
       "vision": true,
       "thinking": true,
       "arch": "moe",
+      "intelligence": 4,
       "description": "Fast everyday assistant that looks at pictures and answers without refusing requests.",
       "variants": [
         {
@@ -855,6 +1133,7 @@
       "vision": true,
       "thinking": true,
       "arch": "moe",
+      "intelligence": 4,
       "description": "Reads schematics, datasheet screenshots and photos of boards, and answers without refusing requests.",
       "variants": [
         {
@@ -1097,6 +1376,7 @@
       "vision": true,
       "thinking": true,
       "arch": "dense",
+      "intelligence": 3,
       "description": "Small all-round assistant that thinks before answering, reads pictures and helps with code, for computers with 8 to 16 GB.",
       "variants": [
         {
@@ -1211,6 +1491,7 @@
       "vision": true,
       "thinking": true,
       "arch": "dense",
+      "intelligence": 2,
       "description": "Light assistant that thinks before answering and can look at pictures, for modest computers.",
       "variants": [
         {
@@ -1324,6 +1605,7 @@
       "vision": true,
       "thinking": true,
       "arch": "dense",
+      "intelligence": 1,
       "description": "Tiny and quick assistant for simple questions and pictures, for very modest computers.",
       "variants": [
         {
@@ -1653,6 +1935,7 @@
       "vision": true,
       "thinking": true,
       "arch": "dense",
+      "intelligence": 3,
       "description": "Same as Qwen3.5-9B, but answers without refusing; thinks first and reads pictures.",
       "variants": [
         {
@@ -1767,6 +2050,7 @@
       "vision": true,
       "thinking": true,
       "arch": "dense",
+      "intelligence": 2,
       "description": "Same as Qwen3.5-4B, but answers without refusing; light, thinks first and reads pictures.",
       "variants": [
         {
@@ -1881,6 +2165,7 @@
       "vision": true,
       "thinking": true,
       "arch": "dense",
+      "intelligence": 1,
       "description": "Same as Qwen3.5-2B, but answers without refusing; tiny and quick, reads pictures.",
       "variants": [
         {

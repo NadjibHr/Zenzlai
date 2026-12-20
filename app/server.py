@@ -358,7 +358,7 @@ def catalog_payload():
     backend = (s.get("backend") if engine_present(s) else None) or h.get("backend") or "cpu"
     assets = ((cat.get("engine") or {}).get("assets") or {}).get(backend) or []
     engine = {"backend": backend, "installed": engine_present(s), "size_bytes": sum(int(a.get("size_bytes") or 0) for a in assets)}
-    return {"hardware": h, "models": models, "voice": voice, "engine": engine}
+    return {"hardware": h, "models": models, "smartest": recommend.smartest(cat, evaluation), "voice": voice, "engine": engine}
 
 
 def _voice_bytes(entry):

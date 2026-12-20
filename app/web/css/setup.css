@@ -101,6 +101,7 @@
 
 /* ---------- catalogue ---------- */
 .cat { display: grid; gap: 1.25rem; }
+.smart-row { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
 .badge { display: inline-flex; align-items: center; gap: .25rem; padding: 0 .375rem; border: 1px solid var(--step); border-radius: 4px; color: var(--ink); font: 500 .75rem/1.5 var(--body); white-space: nowrap; }
 .badge.notopt { border-color: var(--amber); background: var(--amber-tint); font-weight: 600; }
 .badge.notopt::before { content: ""; width: .625rem; height: .5625rem; background: var(--amber); clip-path: var(--mark-warn); }

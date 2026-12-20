@@ -8,6 +8,8 @@ Pure functions: no file, network or hardware access. Input is the catalogue
 
 from __future__ import annotations
 
+import re
+
 MIB = 1024 * 1024
 
 # Working memory the engine needs on top of the weights and the context
@@ -29,6 +31,9 @@ UNIFIED_OS_RESERVE_FRACTION = 0.20
 SMALL_SPILL_FRACTION = 0.15
 SPILL_USABLE_FRACTION = 0.85
 MOE_MIN_GPU_SHARE = 0.52
+
+# Versions squeezed to 1 or 2 bits lose too much for the model's published scores to describe them.
+TWO_BIT = re.compile(r"(?:^|-)I?Q[12]_", re.I)
 
 
 def _gb(mb: float) -> str:
@@ -191,6 +196,33 @@ def evaluate(catalog: dict, hw: dict) -> list[dict]:
         results.append({"model_id": model.get("id"), "variants": evals,
                         "best_quality": best, "fastest": fastest})
     return results
+
+
+def smartest(catalog: dict, evaluation: list[dict]) -> dict | None:
+    """The most intelligent model for this machine, from the catalogue's "intelligence" levels.
+
+    The highest level that runs fast, else the highest that works slower. "slower" names a smarter
+    model that only works slower. Models without a level, uncensored ones and the user's own are never picked.
+    """
+    by_id = {e.get("model_id"): e for e in evaluation}
+    top: dict = {}
+    for model in catalog.get("models") or []:
+        level = model.get("intelligence")
+        if not level or model.get("uncensored") or model.get("custom"):
+            continue
+        verdicts = {e["variant_id"]: e["verdict"] for e in (by_id.get(model.get("id")) or {}).get("variants") or []}
+        usable = [v for v in model.get("variants") or [] if not TWO_BIT.search(v.get("quant") or "")]
+        for verdict in ("fast", "slow"):
+            fits = [v for v in usable if verdicts.get(v.get("id")) == verdict]
+            if fits and (verdict not in top or level > top[verdict][0]):
+                best = max(fits, key=lambda v: v.get("quality_rank", 0))
+                top[verdict] = (level, {"model_id": model["id"], "variant_id": best["id"]})
+    if not top:
+        return None
+    verdict = "fast" if "fast" in top else "slow"
+    level, pick = top[verdict]
+    slower = top["slow"][1] if verdict == "fast" and "slow" in top and top["slow"][0] > level else None
+    return {**pick, "verdict": verdict, "slower": slower}
 
 
 def voice_choice(catalog: dict, hw: dict) -> str | None:

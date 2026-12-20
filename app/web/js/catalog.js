@@ -65,6 +65,29 @@
     const list = h("div", { class: "cat" });
     const totals = h("div", { class: "tot" + (opts.flat ? " flat" : "") });
     root.append(list, totals);
+    if (data.smartest) list.append(smartPanel(data.smartest));
+
+    /* the most intelligent model this computer can run (chosen by the server), one click away */
+    function smartPanel(s) {
+      const { m } = byModel[s.model_id], have = m.installed_variant === s.variant_id;
+      const only = (mid, vid) => { sel.clear(); choose(mid, vid); };
+      const row = h("div", { class: "smart-row" },
+        h("b", { class: "mname", text: m.name }),
+        h("span", { class: "v-size", text: F.gb(bytesOf(m.id, s.variant_id)) }),
+        h("span", { class: "verdict " + s.verdict, text: VERDICT[s.verdict] }),
+        have ? h("span", { class: "badge have", text: "Installed" })
+          : h("button", { class: "btn small", type: "button", title: "Choose this model and untick the others", onclick: () => only(m.id, s.variant_id) }, "Choose only this one"));
+      const box = h("section", { class: "panel smart", "aria-label": "Most intelligent for this computer" },
+        h("h2", { text: "Most intelligent for this computer" }), row,
+        h("p", { class: "caption", text: "Based on test scores published by the makers of the models. Models without comparable scores, such as the coding-only ones, are not ranked." }));
+      if (s.slower) {
+        const x = byModel[s.slower.model_id].m;
+        if (x.installed_variant !== s.slower.variant_id) box.append(h("div", { class: "smart-row" },
+          h("span", { class: "caption", text: `${x.name} is smarter, but runs slower on this computer (${F.gb(bytesOf(x.id, s.slower.variant_id))}).` }),
+          h("button", { class: "btn small quiet", type: "button", title: "Choose this model and untick the others", onclick: () => only(x.id, s.slower.variant_id) }, "Choose it anyway")));
+      }
+      return box;
+    }
 
     /* ---- build ---- */
     const rows = [];                            // {mid, vid, input}
