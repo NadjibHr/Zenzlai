@@ -24,7 +24,8 @@ Nothing you type is sent to the internet.
 **Picks models for your computer**
 
 - Detects your processor, memory, graphics card and free disk space
-- Shows a catalogue of 16 models with one recommended version each for *your* machine and a verdict: **Fast**, **Works, slower** or **Won't fit**, with the reason in plain words. The other versions are one click away.
+- Shows a catalogue of 18 models with one recommended version each for *your* machine and a verdict: **Fast**, **Works, slower** or **Won't fit**, with the reason in plain words. The other versions are one click away.
+- Names the **most intelligent model your computer can run**, and lets you choose just that one with one click. The ranking uses test scores published by the makers of the models; models without comparable scores are not ranked
 - Suggests a sensible first selection: one model each for code, reasoning, everyday chat and pictures
 - Includes uncensored models, never selected unless you tick them yourself
 - Lets you add a model that is not in the catalogue: paste its Hugging Face address, pick a file, say what it is for. It is then downloaded, optimized and tested like the others.
