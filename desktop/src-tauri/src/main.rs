@@ -10,11 +10,18 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use tauri::webview::{NewWindowResponse, PageLoadEvent, PermissionKind, PermissionResponse};
-use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri::window::Color;
+use tauri::{
+    AppHandle, Manager, Theme, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+};
 use zenzlai_core::{decide, find_python, is_server_page, LinkAction, Server, ServerEvent};
 
 const STOPPED: &str =
     "Zenzlai stopped because of a problem. Close this window and open Zenzlai again.";
+
+/// The ground of the start page (--sheet in ui/index.html), so that no white shows before it is drawn.
+const DARK: Color = Color(28, 26, 32, 255);
+const LIGHT: Color = Color(252, 251, 253, 255);
 
 struct App {
     home: PathBuf,
@@ -64,6 +71,7 @@ fn open_window(app: &AppHandle, home: &Path) -> tauri::Result<()> {
         .title("Zenzlai")
         .inner_size(1280.0, 860.0)
         .min_inner_size(900.0, 600.0)
+        .visible(false)
         .zoom_hotkeys_enabled(true)
         .data_directory(home.join("state").join("window"))
         .on_navigation(move |url| follow(&links, url))
@@ -88,6 +96,9 @@ fn open_window(app: &AppHandle, home: &Path) -> tauri::Result<()> {
             }
         })
         .build()?;
+    let dark = matches!(window.theme(), Ok(Theme::Dark));
+    let _ = window.set_background_color(Some(if dark { DARK } else { LIGHT }));
+    window.show()?;
     #[cfg(windows)]
     page::reopen_after_a_crash(&window);
     let hidden = window.clone();
