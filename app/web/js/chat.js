@@ -29,8 +29,7 @@
     return out.join("");
   }
 
-  const REST = "Nothing leaves this computer";
-  function hint(text, error) { const t = text || REST; if ($("hint").textContent !== t) $("hint").textContent = t; $("hint").classList.toggle("error", !!error); }
+  function hint(text, error) { const t = text || ""; if ($("hint").textContent !== t) $("hint").textContent = t; $("hint").classList.toggle("error", !!error); }
   const tell = (text, error) => (document.body.dataset.view === "chat" ? hint : LA.toast)(text, error);        // the side bar is there on the Models page too
   let follow = true, hands = 0, dragging = false, lastTop = 0;
   // "instant": a smooth scroll is still moving when the reader scrolls up, and its late
@@ -45,8 +44,8 @@
   const lines = new LA.Strands($("lines"), { gap: 3.2, width: 1.5 }), hero = new LA.Strands($("hero"), { gap: 8, width: 2.6, wide: true });
   function phase(p) { S.phase = p; paintLines(); }
   function paintLines() {
-    const st = LA.state || {}, id = LA.rail.docking || st.loading || st.running, m = LA.model(id);
-    const state = S.rec ? "listen" : LA.rail.docking || st.loading ? "wake" : S.phase || (st.running ? "rest" : "sleep"), sig = state + ":" + (id || "");
+    const st = LA.state || {}, loading = LA.docking(), id = loading || st.running, m = LA.model(id);
+    const state = S.rec ? "listen" : LA.rail.docking ? "wake" : S.phase || (loading ? "wake" : st.running ? "rest" : "sleep"), sig = state + ":" + (id || "");
     if (sig === S.lines) return;
     S.lines = sig;
     const look = { n: m ? LA.strandsOf(m) : 3, h: LA.hue(m), level: 1 };
@@ -64,7 +63,7 @@
   }
   function paintStarters() {
     LA.clear($("starters")).append(...STARTERS.filter(([role]) => models().some((m) => (m.roles || []).includes(role))).map(([role, text]) =>
-      h("button", { type: "button", onclick: () => { $("input").value = text; autoGrow(); updateSend(); $("input").focus(); if (role === "vision") $("file").click(); } },
+      h("button", { type: "button", onclick: () => { const own = $("input").value.trim(); $("input").value = !own || STARTERS.some((s) => s[1] === own) ? text : own + "\n" + text; autoGrow(); updateSend(); $("input").focus(); if (role === "vision") $("file").click(); } },
         LA.sign({ roles: [role], intelligence: 1 }, 24), h("span", { text }))));
   }
 
@@ -95,7 +94,7 @@
     if (sig === S.picks) return;
     S.picks = sig;
     LA.clear($("pickModel")).append(LA.sign(m, 24), h("span", { class: "sr", text: "Model: " }), h("span", { text: name }), LA.icon("down"));
-    LA.clear($("pickThink")).append(...(think === "none" ? [h("span", { text: "No thinking" })] : [h("span", { class: "think-word", text: "Thinking:" }), h("span", { text: think })]), LA.icon("down"));
+    LA.clear($("pickThink")).append(...(think === "none" ? [h("span", { text: "No thinking" })] : [h("span", { class: "think-word", text: "Thinking: " }), h("span", { text: think })]), LA.icon("down"));
   }
 
   /* ---------- voice switch ---------- */
@@ -390,8 +389,9 @@
       E.chips.push({ path: r.path, text: r.text }); paintChips(); closePick(true); hint("");
     } catch (e) { pickNote(e.message, true); }                                     // the list stays open: another file can be chosen
   }
-  $("attachFile").addEventListener("click", () => setTimeout(openPick));                 // after the pop-up has closed and given the focus back
+  $("attachFile").addEventListener("click", () => setTimeout(openPick));                 // the focus is in the list before the pop-up closes, so closing does not take it back to +
   $("fileFind").addEventListener("input", paintPick);
+  $("fileClose").addEventListener("click", () => closePick(true));
   $("filePick").addEventListener("keydown", (ev) => { if (ev.key === "Escape") { ev.preventDefault(); closePick(true); } });
   function fileBlock(f) {
     // the fence is longer than any run of backticks in the file, so a Markdown file cannot close it early
@@ -459,6 +459,7 @@
         if (S.mode !== "auto" && !image) id = S.mode;
         else {
           const r = await LA.api("/api/pick", { text, has_image: !!image, uncensored: $("uncensored").checked });
+          stopped();
           if (!r.model_id) throw new Error(r.note || "No installed model can answer this.");
           id = r.model_id;
           if (r.note) notice(r.note, false, true);
@@ -497,13 +498,13 @@
         if (S.history.length && S.history[S.history.length - 1].role === "user") S.history.pop();
         S.live = null; paintInfo();
         if ((e.status === 409 || e.giveBack) && !ai) {  // refused before anything started (busy server, files too large): give the text and files back
-          userEl.remove(); $("input").value = text; autoGrow(); if (image) setImage(image);
-          if (!S.history.length && e.name === "AbortError") { LA.clear($("messages")); fresh(true); hint(""); }
+          userEl.remove(); $("input").value = [text, $("input").value.trim()].filter(Boolean).join("\n"); autoGrow(); if (image && !S.image) setImage(image);
+          if (!S.history.length && e.name === "AbortError") { LA.clear($("messages")); fresh(true); }
           E.chips = files.concat(E.chips.filter((x) => !files.some((f) => f.path === x.path))).slice(0, MAX_FILES); paintChips();
         }
       }
       if (e.status === 400) loadEnvs();                // e.g. the environment was deleted in another tab
-      if (e.name !== "AbortError") notice(e.message, true, false, details);
+      if (e.name === "AbortError") hint(""); else notice(e.message, true, false, details);
     } finally { S.busy = false; S.abort = null; phase(null); setSend(false); updateSend(); LA.paintRail(); $("input").focus(); LA.refresh(); }
   }
   async function stream(id, el, acc, over) {
@@ -547,7 +548,7 @@
         if (j.usage) st.usage = j.usage;
         const d = (j.choices && j.choices[0] && j.choices[0].delta) || {};
         if (d.content && !out && thought && num(t.predicted_n)) st.think = t.predicted_n;
-        if (d.reasoning_content && !out && !thought) { thought = true; box.querySelector(".tlabel").textContent = "Thinking"; phase("think"); }
+        if (d.reasoning_content && !out && !thought) { thought = true; const label = box.querySelector(".tlabel"); if (label) label.textContent = "Thinking"; phase("think"); }
         if (d.content) { if (!out) { started = Date.now(); phase("write"); } out += d.content; acc.out = out; box.innerHTML = md(out); scrollDown(); }
         paintInfo();
       }
@@ -630,12 +631,13 @@
   async function compact() {
     const id = chatId(), old = S.history, acc = { out: "" };
     if (S.busy || old.length < 4 || !LA.model(id)) return;
-    S.busy = true; hint(""); setSend(true); LA.paintRail();
+    S.busy = true; S.abort = new AbortController(); hint(""); setSend(true); LA.paintRail();
     const n = notice("Compacting the conversation…");
     const sink = h("div"); sink.innerHTML = '<div class="text"><span class="tlabel"></span></div><div class="stamp"></div>';   // stream() writes here; only the summary is shown
     let fail = null;
     try {
       await ensureModel(id);
+      stopped();
       // file actions go as they are: the server turns them into plain text for a request without tools
       const ask = old.map((m) => Object.assign({}, m, { content: flat(m.content) })).concat({ role: "user", content: COMPACT_ASK });
       const summary = (await stream(id, sink, acc, { messages: ask, thinking: "off", tools: false })).text.trim();
@@ -654,6 +656,7 @@
       }
     } catch (e) {
       if (e.status === 400) loadEnvs();
+      hint("");
       fail = e.name === "AbortError" ? { text: "Stopped. Nothing was compacted." }
         : e.empty ? { text: "The model returned no summary. Nothing was compacted.", error: true }
           : { text: "The summary could not be made, so nothing was compacted.", error: true, details: [e.message].concat(e.details || []) };
@@ -778,7 +781,9 @@
       const dis = !models().length;
       $("input").disabled = dis; $("attach").disabled = dis; paintAttach();
       LA.paintRail(); paintLines(); updateSend();
-      if (LA.state.loading && !S.busy) hint("A model is loading…");
+      const loading = !!LA.state.loading && !S.busy;
+      if (loading) hint("A model is loading…"); else if (S.saidLoading && !S.busy) hint("");
+      S.saidLoading = loading;
     },
   };
 })();

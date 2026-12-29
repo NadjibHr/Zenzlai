@@ -16,6 +16,7 @@
 .chat-view.fresh { grid-template: "head head" auto "thread info" minmax(0, 1fr) "write info" auto "tips info" minmax(0, .8fr) / minmax(0, 1fr) auto; }
 .fresh .thread { display: grid; align-items: end; overflow: hidden; padding: 0 0 1.25rem; scrollbar-gutter: auto; }
 .fresh .col { width: min(44rem, 100%); }
+.fresh #messages { display: none; }
 .empty { min-width: 0; min-height: 0; height: 100%; display: grid; grid-template-rows: minmax(0, 20rem) auto; align-content: end; justify-items: center; gap: .5rem; }
 .empty h1 { padding: 0 1rem; font-size: 2rem; line-height: 1.2; letter-spacing: -.012em; text-align: center; }
 .empty .btn { margin-top: .75rem; }
@@ -23,6 +24,7 @@
 .starters { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1.5rem; align-content: start; width: min(44rem, 100% - 3rem); margin: .75rem auto 0; min-height: 0; overflow: hidden; }
 .starters button { display: flex; align-items: center; gap: .75rem; padding: .625rem .5rem; border: 0; border-radius: 9px; background: none; color: var(--ink2); text-align: left; font-size: .875rem; }
 .starters button:hover { background: var(--raise); color: var(--ink); }
+.starters button:focus-visible { outline-offset: -2px; }
 
 /* ---------- conversation ---------- */
 #messages { display: grid; gap: 1.25rem; }
@@ -72,6 +74,7 @@ textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: el
 .send:disabled { background: var(--line); color: var(--ink2); }
 .say { display: flex; justify-content: space-between; gap: 1rem; min-height: 1.25rem; padding: 0 .25rem; font-size: .8125rem; line-height: 1.45; color: var(--ink2); }
 .hint.error { color: var(--bad); }
+.hint:not(:empty) + .calm, .hint:empty { display: none; }
 .mem-say { flex: none; font-variant-numeric: tabular-nums; }
 .mem-say.warn { color: var(--warn); }
 .attached { display: flex; align-items: center; gap: .625rem; width: fit-content; max-width: calc(100% - 2rem); margin: .25rem 1rem; font-size: .8125rem; color: var(--ink2); overflow-wrap: anywhere; }
@@ -140,6 +143,7 @@ textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: el
 .file-list button { width: 100%; display: flex; justify-content: space-between; gap: .75rem; padding: .375rem .5rem; border: 0; border-radius: 6px; background: none; text-align: left; font: 400 .8125rem/1.4 var(--mono); overflow-wrap: anywhere; }
 .file-list button:hover { background: var(--raise); }
 .file-list button:focus-visible { outline-offset: -2px; }
+.file-pick > .btn { justify-self: start; }
 .file-list small { flex: none; color: var(--ink2); font-size: .75rem; }
 .bubble-files { display: flex; flex-wrap: wrap; gap: .375rem; margin-bottom: .5rem; }
 .bubble-files span { padding: .0625rem .375rem; border: 1px solid var(--edge); border-radius: 6px; font: 400 .75rem/1.5 var(--mono); }
@@ -159,18 +163,25 @@ textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: el
 .tool-box pre[aria-label="Before"] { background: var(--bad-tint); }
 .tool-box pre[aria-label="After"], .tool-box pre[aria-label^="New "] { background: var(--new-tint); }
 
-/* same width as in chat.js: the panel lies over the conversation, so the text is never squeezed */
+/* same width as in chat.js: the panel lies over the conversation, so the text is never squeezed; the writing box stays free */
 @media (max-width: 1180px) {
-  .info { grid-area: auto; position: absolute; z-index: 5; inset: 3.25rem 0 0 auto; width: min(21rem, 100%); background: var(--over); box-shadow: var(--shadow); }
+  .chat-view.fresh:has(> .info:not([hidden])) { grid-template-rows: auto minmax(0, 1fr) auto 0; }
+  .info:not([hidden]) ~ .starters { visibility: hidden; }
+  .info { grid-area: thread; position: absolute; z-index: 5; inset: 0 0 0 auto; width: min(21rem, 100%); background: var(--over); box-shadow: var(--shadow); }
 }
 @media (max-width: 780px) {
   .chat-head { padding-left: 1rem; }
   .thread, .composer { padding-inline: 1rem; }
   .fresh .thread { padding-inline: 0; }
   .starters { grid-template-columns: 1fr; width: calc(100% - 2rem); }
-  .think-word { display: none; }
+  .think-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 @media (max-height: 640px) {
   .empty h1 { font-size: 1.5rem; }
   .starters button { padding-block: .375rem; }
+}
+@media (max-height: 420px) {
+  .lines { display: none; }
+  .chat-head { min-height: 2.5rem; padding-block: .125rem; }
+  textarea { padding-top: .25rem; }
 }

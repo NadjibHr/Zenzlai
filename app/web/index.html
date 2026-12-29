@@ -141,6 +141,7 @@
           <div class="textbox"><input type="search" id="fileFind" aria-label="Find a file" placeholder="Type part of a file name" autocomplete="off" spellcheck="false"></div>
           <p class="env-msg" id="fileNote" role="status"></p>
           <ul class="file-list" id="fileList" aria-label="Text files in the folder"></ul>
+          <button class="btn small" id="fileClose" type="button">Close</button>
         </div>
         <div class="writer" id="bar">
           <canvas class="lines" id="lines" aria-hidden="true"></canvas>
@@ -155,7 +156,7 @@
             <button class="icon-btn send" id="send" type="button" aria-label="Send" title="Send" disabled><svg class="ic" id="sendIcon" aria-hidden="true"><use href="#i-up"/></svg></button>
           </div>
         </div>
-        <div class="say"><p class="hint" id="hint" role="status">Nothing leaves this computer</p><span class="mem-say" id="memSay"></span></div>
+        <div class="say"><p class="hint" id="hint" role="status"></p><p class="calm">Nothing leaves this computer</p><span class="mem-say" id="memSay"></span></div>
         <input type="file" id="file" accept="image/png,image/jpeg" hidden>
       </div>
     </section>
@@ -171,12 +172,12 @@
 </main>
 </div>
 
-<div popover id="popAdd" class="pop small" aria-label="Add">
+<div popover role="dialog" id="popAdd" class="pop small" aria-label="Add">
   <button class="opt" type="button" id="attach"><svg class="ic" aria-hidden="true"><use href="#i-pic"/></svg><span>Attach a picture</span></button>
   <button class="opt" type="button" id="attachFile"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg><span>Attach a file <small id="attachFileNote"></small></span></button>
 </div><!-- /pop -->
 
-<div popover id="popModel" class="pop" data-then="input" aria-label="Model">
+<div popover role="dialog" id="popModel" class="pop" data-then="input" aria-label="Model">
   <div class="models" id="models" role="radiogroup" aria-label="Model"></div>
   <div class="pop-end">
     <label class="switch" id="uncensoredRow"><input type="checkbox" id="uncensored"> <span>Let Auto pick uncensored models</span></label>
@@ -184,7 +185,7 @@
   </div>
 </div><!-- /pop -->
 
-<div popover id="popThink" class="pop small" data-then="input" aria-label="Thinking">
+<div popover role="dialog" id="popThink" class="pop small" data-then="input" aria-label="Thinking">
   <div class="choices" id="thinkGroup" role="radiogroup" aria-label="Thinking" aria-describedby="thinkHint">
     <label class="opt"><input type="radio" name="thinking" value="off"> <span><b>Off</b> <small></small></span></label>
     <label class="opt"><input type="radio" name="thinking" value="short"> <span><b>Short</b> <small></small></span></label>
@@ -193,7 +194,7 @@
   <div class="pop-end"><p id="thinkHint"></p></div>
 </div><!-- /pop -->
 
-<div popover id="popSettings" class="pop small settings" aria-label="Settings">
+<div popover role="dialog" id="popSettings" class="pop small settings" aria-label="Settings">
   <p class="set-name" id="themeName">Colours</p>
   <div class="seg" id="themeGroup" role="radiogroup" aria-labelledby="themeName">
     <label><input type="radio" name="theme" value="system"><span>System</span></label>

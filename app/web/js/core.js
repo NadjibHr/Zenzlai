@@ -102,6 +102,7 @@
       if (LA.needJobs || LA.state.busy) LA.jobs = (await LA.api("/api/jobs")).jobs || [];
     } catch (e) {
       LA.offline = true;
+      if (LA.state) LA.state.loading = null;                        // nothing loads without the server
     } finally { running = false; }
     banner();
     subs.forEach((fn) => { try { fn(LA.state); } catch (e) { console.error(e); } });
@@ -157,13 +158,14 @@
   });
 
   /* ---------- the loaded model in the side bar ---------- */
+  LA.docking = () => LA.rail.docking || (LA.state && LA.state.loading) || null;   // this page loads it, or it was already loading when the page opened
   LA.paintRail = function () {
     const st = LA.state; if (!st) return;
-    const R = LA.rail, running = st.running, docking = R.docking, shown = docking || running || "";
+    const R = LA.rail, running = st.running, docking = LA.docking(), shown = docking || running || "";
     document.querySelectorAll(".model").forEach((l) => l.classList.toggle("docked", l.dataset.k === running && !docking));
-    const secs = docking && R.dockStart ? Math.round((Date.now() - R.dockStart) / 1000) : 0;
+    const secs = R.docking ? Math.round((Date.now() - R.dockStart) / 1000) : 0;
     $("stripModel").textContent = shown ? LA.name(shown) : ""; $("stripModel").title = shown ? LA.name(shown) : "";
-    $("stripState").textContent = docking ? `Loading, ${secs} s` : R.rec ? "Listening" : running ? "Loaded and ready" : "No model loaded";
+    $("stripState").textContent = R.docking ? `Loading, ${secs} s` : docking ? "Loading" : R.rec ? "Listening" : running ? "Loaded and ready" : "No model loaded";
     if (R.shown !== shown) {
       R.shown = shown;
       LA.clear($("nowSign")); if (shown) $("nowSign").append(LA.sign(LA.model(shown), 32));

@@ -51,7 +51,7 @@ h1, h2 { font-family: var(--display); font-weight: 600; text-wrap: balance; }
 .wordmark { display: block; height: 1.375rem; aspect-ratio: 177 / 34; flex: none; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
 
 /* the sign of a model: its lines on a tint of its colour */
-.sign { display: block; flex: none; border-radius: 28%; background: oklch(var(--ml) var(--mc) var(--h) / .15); fill: none; stroke-linecap: round; }
+.sign { display: block; flex: none; border-radius: 28%; background: oklch(var(--ml) var(--mc) var(--h) / .1); fill: none; stroke-linecap: round; }
 .sign.auto { background: var(--raise); }
 
 /* ---------- buttons: neutral on purpose, colour belongs to the model ---------- */

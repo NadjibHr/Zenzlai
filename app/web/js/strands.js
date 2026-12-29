@@ -40,6 +40,7 @@
     step(t) {
       const dt = Math.min(0.05, Math.max(0, t - this.last) / 1000), p = this.now, want = this.over ? 1 : 0;
       this.last = t;
+      if (STILL.matches) { this.on = false; this.now = { ...this.goal }; this.draw(); return; }      // switched on while the lines were moving
       let moving = Math.abs(this.goal.v) > 0.01 || Math.abs(p.v) > 0.02;
       for (const k in this.goal) {
         const gap = this.goal[k] - p[k];
