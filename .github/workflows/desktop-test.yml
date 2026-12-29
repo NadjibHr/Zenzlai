@@ -1,0 +1,74 @@
+name: desktop test build
+
+on:
+  push:
+    branches: [desktop]
+    paths: ["desktop/**", ".github/workflows/desktop-test.yml"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-test
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            desktop/target
+          key: desktop-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: desktop-
+
+      - name: Start the log
+        run: |
+          rm -f desktop/target/release/Zenzlai.exe
+          echo "commit $GITHUB_SHA" > build-log.txt
+          rustc --version >> build-log.txt
+
+      - name: Test the core
+        working-directory: desktop
+        run: cargo test -p zenzlai-core 2>&1 | tee -a ../build-log.txt
+
+      - name: Build the program
+        if: hashFiles('desktop/src-tauri/tauri.conf.json') != ''
+        working-directory: desktop
+        run: npx --yes @tauri-apps/cli@2.13.1 build --no-bundle 2>&1 | tee -a ../build-log.txt
+
+      # Release files are the only build results that can be read without a GitHub login.
+      - name: Publish the result
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          files=(build-log.txt)
+          if [ -f desktop/Cargo.lock ]; then files+=(desktop/Cargo.lock); fi
+          if [ "${{ job.status }}" = success ] && [ -f desktop/target/release/Zenzlai.exe ]; then
+            files+=(desktop/target/release/Zenzlai.exe)
+          fi
+          gh release delete desktop-test --yes --cleanup-tag || true
+          gh release create desktop-test --prerelease --target "$GITHUB_SHA" --title "Desktop test build" \
+            --notes "Automatic test build of the desktop window. For testing only." "${files[@]}"
+
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ !cancelled() }}
+        with:
+          path: |
+            ~/.cargo/registry
+            desktop/target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
