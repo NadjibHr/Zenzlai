@@ -597,7 +597,7 @@ def transcribe(blob):
     if not v.get("installed") or not v.get("id"):
         raise ApiError("Voice input is not installed. Add it from the Models page.", 409)
     if not v.get("enabled", True):
-        raise ApiError("Voice input is switched off. Switch it on in the chat first.", 409)
+        raise ApiError("Voice input is switched off. Switch it on in Settings first.", 409)
     if len(blob) < MIN_AUDIO_BYTES:
         raise ApiError("The recording was too short.")
     try:

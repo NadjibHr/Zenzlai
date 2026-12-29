@@ -200,13 +200,13 @@
     if (data.voice.choice) {
       const gb = F.gbNum(data.voice.size_bytes || 3 * 1073741824);
       if (data.voice.installed) {
-        list.append(h("div", { class: "panel" }, h("h2", { text: "Voice input" }), h("p", { class: "caption", text: "Voice input is installed. You can switch it on or off in the chat." })));
+        list.append(h("div", { class: "panel" }, h("h2", { text: "Voice input" }), h("p", { class: "caption", text: "Voice input is installed. You can switch it on or off in Settings, on the chat page." })));
       } else {
         voiceInput = h("input", { type: "checkbox", id: "voiceOpt" });
         voiceInput.checked = voice;
         voiceInput.addEventListener("change", () => { voice = voiceInput.checked; update(); });
         list.append(h("label", { class: "voice-opt", for: "voiceOpt" }, voiceInput, h("b", { text: "Voice input" }),
-          h("span", { id: "voiceText", text: `Lets you dictate your prompts with the microphone. Adds about ${gb} GB of vocal model. You can turn it off at any time in the chat.` })));
+          h("span", { id: "voiceText", text: `Lets you dictate your prompts with the microphone. Adds about ${gb} GB of vocal model. You can turn it off at any time in Settings, on the chat page.` })));
       }
     }
 

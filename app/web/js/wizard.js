@@ -273,7 +273,7 @@
     st.installed.forEach((m) => ul.append(h("li", null, h("b", { text: m.name }), h("span", { text: LA.roleWords(m) }),
       h("span", { title: m.tuned ? LA.Catalog.resultTitle(m.ctx) : null, text: m.tuned ? LA.Catalog.resultText(m.ctx, m.gen_tps) : "Safe default settings (you can optimise it later)" }))));
     if (!st.installed.length) ul.append(h("li", null, h("span", { text: "No models are installed." })));
-    ul.append(h("li", null, h("b", { text: "Voice input" }), h("span", { text: st.voice.installed ? (st.voice.enabled ? "Installed and on. Switch it off any time in the chat." : "Installed, currently off.") : "Not installed. You can add it from the Models page." })));
+    ul.append(h("li", null, h("b", { text: "Voice input" }), h("span", { text: st.voice.installed ? (st.voice.enabled ? "Installed and on. Switch it off at any time in Settings, on the chat page." : "Installed, currently off.") : "Not installed. You can add it from the Models page." })));
     ul.append(h("li", null, h("b", { text: "Storage" }), h("span", { text: st.data_root || "" })));
     b.append(h("section", { class: "panel" }, ul));
     b.append(h("div", { class: "row-actions" },
