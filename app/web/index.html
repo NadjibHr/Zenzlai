@@ -13,10 +13,27 @@
 </head>
 <body data-view="boot">
 
+<svg width="0" height="0" class="sr" aria-hidden="true"><defs>
+  <symbol id="i-mark" viewBox="-2 -12 177 34"><g stroke-width="3.6"><path d="M0 0H15L0 20H15"/><path d="M28 10H48A10 10 0 1 0 45.07 17.07"/><path d="M61 0V20M61 10A10 10 0 0 1 81 10V20"/><path d="M94 0H109L94 20H109"/><path d="M122 -11V20"/><path d="M155 10A10 10 0 1 0 135 10A10 10 0 1 0 155 10M155 0V20"/><path d="M168 0V20M168 -9v.01"/></g></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M5.5 5h13a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H11l-4.5 3.5V17h-1a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></symbol>
+  <symbol id="i-stack" viewBox="0 0 24 24"><path d="M4 7c4-3 5 3 8 0s5 3 8 0M4 12.5c4-3 5 3 8 0s5 3 8 0M4 18c4-3 5 3 8 0s5 3 8 0"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+  <symbol id="i-off" viewBox="0 0 24 24"><path d="M12 4v7.5M7 7a7.5 7.5 0 1 0 10 0"/></symbol>
+  <symbol id="i-side" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M14.5 5v14"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h3.8l2 2.5h7.2a2 2 0 0 1 2 2v6.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-pic" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="3"/><circle cx="9" cy="10" r="1.5"/><path d="m5 17 4.5-4 3.5 3 2.5-2 3.5 3"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M7 3.5h6.5L18.5 8.5v10a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2zM13 3.5V9h5.5"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9.5 6 6 6-6"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3.5" width="6" height="10.5" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5.5M6 11.5l6-6 6 6"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor"/></symbol>
+</defs></svg>
+
 <!-- ============ first-run setup wizard ============ -->
 <section class="wizard" id="wizard" aria-label="Setup" hidden>
   <header class="wz-top">
-    <div class="brand">Zenzlai <small>Setup</small></div>
+    <div class="brand"><svg class="wordmark" viewBox="0 0 177 34" role="img" aria-label="Zenzlai"><use href="#i-mark"/></svg><span>Setup</span></div>
     <ol class="stepper" id="stepper" aria-label="Setup steps"></ol>
     <p class="wz-offline">Nothing leaves this computer, except the downloads you choose.</p>
   </header>
@@ -28,56 +45,33 @@
 
 <!-- ============ chat and Models page ============ -->
 <div class="shell" id="shell" hidden>
-<header class="top">
-  <div class="brand">Zenzlai</div>
-  <nav class="nav" aria-label="Pages">
-    <a class="nav-item" id="navChat" href="#/chat">Chat</a>
-    <a class="nav-item" id="navModels" href="#/models">Models</a>
+<aside class="side" aria-label="Zenzlai">
+  <svg class="wordmark" viewBox="0 0 177 34" role="img" aria-label="Zenzlai"><use href="#i-mark"/></svg>
+  <button class="side-item" id="newBtn" type="button"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg><span>New conversation</span></button>
+  <nav class="side-nav" aria-label="Pages">
+    <a class="side-item" id="navChat" href="#/chat"><svg class="ic" aria-hidden="true"><use href="#i-chat"/></svg><span>Chat</span></a>
+    <a class="side-item" id="navModels" href="#/models"><svg class="ic" aria-hidden="true"><use href="#i-stack"/></svg><span>Models</span></a>
   </nav>
-  <div class="top-end">
-    <p class="status" id="topStatus"><i class="led" id="led"></i><b id="stripModel"></b><span id="stripState">No model loaded</span><span id="stripBusy"></span></p>
-    <button class="btn" id="stopModelBtn" type="button" disabled>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M12 3v9"/><path d="M6.3 7.2a8 8 0 1 0 11.4 0"/></svg>Unload model</button>
-    <button class="btn info-toggle chat-only" id="infoToggle" type="button" aria-label="Session info" aria-controls="info" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.5v.01"/></svg>Info</button>
-    <p class="offline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Nothing leaves this computer</p>
-  </div>
-</header>
-
-<aside class="rail" aria-label="Controls">
-  <div class="chat-rail" id="chatRail">
-    <fieldset>
-      <legend>Model</legend>
-      <div class="models" id="models"></div>
-    </fieldset>
-    <label class="switch" id="uncensoredRow"><input type="checkbox" id="uncensored"> Let Auto pick uncensored models</label>
-  </div>
-
-  <div class="voice-box">
-    <label class="switch cyan"><input type="checkbox" id="voiceSwitch" aria-describedby="voiceHint"> <span>Voice</span></label>
-    <p class="voice-hint" id="voiceHint"></p>
-  </div>
-
-  <div class="voice-box think-box chat-only">
-    <span class="think-label" id="thinkLabel">Thinking</span>
-    <div class="seg" id="thinkGroup" role="radiogroup" aria-labelledby="thinkLabel" aria-describedby="thinkHint">
-      <label><input type="radio" name="thinking" value="off"><span>Off</span></label>
-      <label><input type="radio" name="thinking" value="short"><span>Short</span></label>
-      <label><input type="radio" name="thinking" value="long"><span>Long</span></label>
+  <div class="side-end">
+    <p class="side-busy" id="stripBusy" role="status"></p>
+    <button class="side-item" id="settingsBtn" type="button" popovertarget="popSettings"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg><span>Settings</span></button>
+    <div class="now">
+      <span id="nowSign"></span>
+      <p><b id="stripModel"></b><span id="stripState">No model loaded</span></p>
+      <button class="icon-btn" id="stopModelBtn" type="button" aria-label="Unload the model" title="Unload the model: its memory is free again" hidden><svg class="ic" aria-hidden="true"><use href="#i-off"/></svg></button>
     </div>
-    <p class="voice-hint" id="thinkHint"></p>
-  </div>
-
-  <div class="rail-actions">
-    <button class="btn btn-rail" id="newBtn" type="button">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New conversation</button>
-    <p class="made">Made by Zenzlawi</p>
   </div>
 </aside>
 
-<main>
+<main class="sheet">
   <!-- chat -->
-  <section class="chat-view" id="chatView">
-    <aside class="info" id="info" aria-label="Session info" hidden>
+  <section class="chat-view fresh" id="chatView">
+    <header class="chat-head">
+      <h1 id="chatTitle" hidden></h1>
+      <span class="head-env" id="headEnv" hidden></span>
+      <button class="btn quiet" id="infoToggle" type="button" aria-controls="info" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-side"/></svg>Details</button>
+    </header>
+    <aside class="info" id="info" aria-label="Details" hidden>
       <details class="voice-box" data-sec="env" open id="envBox">
         <summary><span class="think-label">Environment</span></summary>
         <select class="hf-select" id="envSelect" aria-label="Environment"><option value="">No environment</option></select>
@@ -100,9 +94,8 @@
       </details>
       <details class="voice-box" data-sec="ctx" open>
         <summary><span class="think-label">Context</span></summary>
-        <div class="pads" id="infoBar" role="img" aria-label="Context used"></div>
+        <div class="mem" id="infoBar" role="img" aria-label="No answer yet"></div>
         <p class="info-line"><span id="infoCtx">No answer yet</span><b id="infoPct"></b></p>
-        <p class="pad-key" id="infoKey" hidden><span class="key used">used</span><span class="key free">free</span><span id="infoScale"></span></p>
         <p class="info-warn" id="infoWarn" hidden>Nearly full. Compact the conversation or start a new one.</p>
         <div class="env-actions"><button class="btn small" type="button" id="compactBtn" aria-describedby="compactNote" disabled>Compact</button></div>
         <p class="env-msg" id="compactNote"></p>
@@ -135,47 +128,38 @@
       </details>
     </aside>
     <section class="thread" id="thread" aria-live="polite" aria-label="Conversation">
-      <div class="col" id="messages">
-        <div class="empty" id="empty">
-          <h1>Ready</h1>
-          <ul>
-            <li id="tipVoice"><b>Voice</b>Press the microphone, speak French or English, press it again. Your words arrive in the box in English.</li>
-            <li><b>Text</b>Type and press Enter. The picture button adds a schematic, screenshot or photo.</li>
-            <li><b>Model</b>Auto picks one model from your first prompt. Choose one yourself in the model list at any time.</li>
-          </ul>
-        </div>
+      <div class="empty" id="empty">
+        <canvas class="hero" id="hero" aria-hidden="true"></canvas>
+        <h1 id="emptyTitle">What do you need?</h1>
       </div>
+      <div class="col" id="messages"></div>
     </section>
 
-    <section class="composer">
+    <section class="composer" aria-label="Your question">
       <div class="col">
         <div class="file-pick" id="filePick" role="group" aria-label="Attach a file from the environment folder" hidden>
           <div class="textbox"><input type="search" id="fileFind" aria-label="Find a file" placeholder="Type part of a file name" autocomplete="off" spellcheck="false"></div>
           <p class="env-msg" id="fileNote" role="status"></p>
           <ul class="file-list" id="fileList" aria-label="Text files in the folder"></ul>
         </div>
-        <div class="file-row" id="fileRow" hidden>
-          <button class="btn small" type="button" id="attachFile" aria-expanded="false" aria-controls="filePick">Attach a file</button>
-          <ul class="file-chips" id="fileChips" aria-label="Attached files"></ul>
-        </div>
-        <div class="attached" id="attached" hidden><span id="attachedThumb"></span><span id="attachedName"></span><button type="button" id="detach">Remove</button></div>
-        <canvas class="wave" id="wave" width="1200" height="96" hidden></canvas>
-        <div class="bar" id="bar">
-          <div class="field">
-            <button class="icon-btn" id="attach" type="button" aria-label="Attach a picture" title="Attach a picture">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m5 17 4.5-4 3.5 3 2.5-2 3.5 3"/></svg></button>
-            <textarea id="input" rows="1" placeholder="Ask anything" aria-label="Your prompt"></textarea>
-            <button class="icon-btn send" id="send" type="button" aria-label="Send" title="Send" disabled>
-              <svg id="sendIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+        <div class="writer" id="bar">
+          <canvas class="lines" id="lines" aria-hidden="true"></canvas>
+          <div class="file-row" id="fileRow" hidden><ul class="file-chips" id="fileChips" aria-label="Attached files"></ul></div>
+          <div class="attached" id="attached" hidden><span id="attachedThumb"></span><span id="attachedName"></span><button type="button" id="detach">Remove</button></div>
+          <textarea id="input" rows="1" placeholder="Ask anything" aria-label="Your prompt"></textarea>
+          <div class="tools">
+            <button class="icon-btn" id="addBtn" type="button" popovertarget="popAdd" aria-label="Add a picture or a file" title="Add a picture or a file"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button>
+            <button class="picker" id="pickModel" type="button" popovertarget="popModel"></button>
+            <button class="picker" id="pickThink" type="button" popovertarget="popThink"></button>
+            <button class="icon-btn mic" id="mic" type="button" aria-label="Start recording" title="Speak your prompt" hidden><svg class="ic" id="micIcon" aria-hidden="true"><use href="#i-mic"/></svg></button>
+            <button class="icon-btn send" id="send" type="button" aria-label="Send" title="Send" disabled><svg class="ic" id="sendIcon" aria-hidden="true"><use href="#i-up"/></svg></button>
           </div>
-          <button class="mic" id="mic" type="button" aria-label="Start recording" title="Speak your prompt" hidden>
-            <svg id="micIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
-          </button>
         </div>
-        <p class="hint" id="hint" role="status"></p>
+        <div class="say"><p class="hint" id="hint" role="status">Nothing leaves this computer</p><span class="mem-say" id="memSay"></span></div>
         <input type="file" id="file" accept="image/png,image/jpeg" hidden>
       </div>
     </section>
+    <div class="starters" id="starters"></div>
   </section>
 
   <!-- Models page -->
@@ -186,6 +170,40 @@
   </section>
 </main>
 </div>
+
+<div popover id="popAdd" class="pop small" aria-label="Add">
+  <button class="opt" type="button" id="attach"><svg class="ic" aria-hidden="true"><use href="#i-pic"/></svg><span>Attach a picture</span></button>
+  <button class="opt" type="button" id="attachFile"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg><span>Attach a file <small id="attachFileNote"></small></span></button>
+</div><!-- /pop -->
+
+<div popover id="popModel" class="pop" data-then="input" aria-label="Model">
+  <div class="models" id="models" role="radiogroup" aria-label="Model"></div>
+  <div class="pop-end">
+    <label class="switch" id="uncensoredRow"><input type="checkbox" id="uncensored"> <span>Let Auto pick uncensored models</span></label>
+    <p>More lines: smarter. Dashed lines: not rated. The colour shows what a model does best. <a href="#/models">Add or remove models</a></p>
+  </div>
+</div><!-- /pop -->
+
+<div popover id="popThink" class="pop small" data-then="input" aria-label="Thinking">
+  <div class="choices" id="thinkGroup" role="radiogroup" aria-label="Thinking" aria-describedby="thinkHint">
+    <label class="opt"><input type="radio" name="thinking" value="off"> <span><b>Off</b> <small></small></span></label>
+    <label class="opt"><input type="radio" name="thinking" value="short"> <span><b>Short</b> <small></small></span></label>
+    <label class="opt"><input type="radio" name="thinking" value="long"> <span><b>Long</b> <small></small></span></label>
+  </div>
+  <div class="pop-end"><p id="thinkHint"></p></div>
+</div><!-- /pop -->
+
+<div popover id="popSettings" class="pop small settings" aria-label="Settings">
+  <p class="set-name" id="themeName">Colours</p>
+  <div class="seg" id="themeGroup" role="radiogroup" aria-labelledby="themeName">
+    <label><input type="radio" name="theme" value="system"><span>System</span></label>
+    <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+    <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+  </div>
+  <label class="switch"><input type="checkbox" id="voiceSwitch" aria-describedby="voiceHint"> <span>Voice</span></label>
+  <p class="set-note" id="voiceHint"></p>
+  <div class="pop-end"><p>Made by Zenzlawi</p></div>
+</div><!-- /pop -->
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 

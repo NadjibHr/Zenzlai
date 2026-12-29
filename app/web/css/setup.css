@@ -96,7 +96,7 @@
 .under-table .q-note { flex: 1 1 26rem; }
 /* speed on one shared scale */
 .pads.speed { display: inline-grid; grid-template-columns: repeat(var(--n, 10), .5rem); gap: 4px; height: .9375rem; vertical-align: middle; }
-.pads.speed > i { height: auto; }
+.pads.speed > i { border: 1px solid var(--edge); border-radius: 2px; background: linear-gradient(90deg, var(--ink) calc(var(--f, 0) * 100%), transparent 0); }
 .pads.speed + .sub { margin-top: .25rem; }
 
 /* ---------- catalogue ---------- */
@@ -137,7 +137,7 @@
 .tot-confirm:empty { display: none; }
 .tot .confirm { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; padding: .75rem; border: 1px solid var(--hot); border-radius: 8px; background: var(--hot-tint); color: var(--ink); font-size: .875rem; }
 .meter { height: .375rem; border-radius: 3px; background: var(--line); overflow: hidden; }
-.meter > i { display: block; height: 100%; background: var(--mask); transition: width .25s var(--ease); }
+.meter > i { display: block; height: 100%; background: var(--ink); transition: width .25s var(--ease); }
 .meter.over > i { background: var(--hot); }
 .tot-actions { display: flex; gap: .75rem; flex-wrap: wrap; justify-content: flex-end; }
 
@@ -147,7 +147,7 @@
 .job-name { font: 600 .9375rem/1.3 var(--body); color: var(--ink); display: flex; flex-wrap: wrap; gap: .25rem .625rem; align-items: center; }
 .job-name small { font: 400 .75rem/1.3 var(--mono); color: var(--ink-2); }
 .track { grid-column: 1 / -1; height: .375rem; border-radius: 3px; background: var(--line); overflow: hidden; }
-.track > i { display: block; height: 100%; width: 0; background: var(--mask); transition: width .5s linear; }
+.track > i { display: block; height: 100%; width: 0; background: var(--ink); transition: width .5s linear; }
 .job.st-done .track > i { background: var(--ok); }
 .job.st-error .track > i { background: var(--hot); }
 .job.st-cancelled .track > i, .job.st-queued .track > i { background: var(--step); }

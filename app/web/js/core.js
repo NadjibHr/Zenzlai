@@ -1,4 +1,4 @@
-/* Shared helpers: DOM builder, formatting, API calls, state polling, the model status in the top bar. */
+/* Shared helpers: DOM builder, formatting, API calls, state polling, pop-ups, the loaded model in the side bar. */
 (function () {
   "use strict";
   const LA = (window.LA = Object.assign(window.LA || {}, { state: null, jobs: [], needJobs: false, offline: false, rail: { docking: null, dockStart: 0, rec: false } }));
@@ -33,6 +33,7 @@
     kids.forEach((k) => k && el.append(k));
     return el;
   };
+  LA.icon = (name) => LA.svg("svg", { class: "ic", "aria-hidden": "true" }, LA.svg("use", { href: "#i-" + name }));
 
   /* ---------- storage that may be unavailable ---------- */
   LA.store = {
@@ -131,18 +132,45 @@
     toastTimer = setTimeout(() => { if (!t.dataset.sticky) t.hidden = true; }, error ? 9000 : 4500);
   };
 
-  /* ---------- the loaded model in the top bar ---------- */
+  /* ---------- pop-ups: above or below their button, whichever has more room ---------- */
+  document.querySelectorAll("[popover]").forEach((p) => {
+    const from = document.querySelector(`[popovertarget="${p.id}"]`);
+    const chosen = () => { p.hidePopover(); if (p.dataset.then) $(p.dataset.then).focus(); };
+    from.setAttribute("aria-expanded", "false");
+    p.addEventListener("beforetoggle", (e) => {
+      from.setAttribute("aria-expanded", String(e.newState === "open"));
+      if (e.newState !== "open") return;
+      const r = from.getBoundingClientRect(), up = r.top > innerHeight - r.bottom;
+      Object.assign(p.style, {
+        left: `min(${Math.max(8, r.left)}px, 100vw - min(var(--w), 100vw - 1rem) - .5rem)`,
+        top: up ? "auto" : r.bottom + 6 + "px", bottom: up ? innerHeight - r.top + 6 + "px" : "auto",
+        maxHeight: (up ? r.top : innerHeight - r.bottom) - 14 + "px",
+      });
+    });
+    p.addEventListener("toggle", (e) => {
+      if (e.newState === "open") (p.querySelector("input:checked:not(:disabled)") || p.querySelector("input:not(:disabled), button:not(:disabled), a") || p).focus();
+    });
+    // a click on a choice closes the pop-up, once the click has done its work; arrow keys only move the choice, Enter closes
+    p.addEventListener("click", (e) => { if (e.target.closest("a, button") || (p.dataset.then && e.detail && e.target.closest("[role=radiogroup] label"))) setTimeout(chosen); });
+    p.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.type === "radio") { e.preventDefault(); chosen(); } });
+    addEventListener("resize", () => { if (p.matches(":popover-open")) p.hidePopover(); });
+  });
+
+  /* ---------- the loaded model in the side bar ---------- */
   LA.paintRail = function () {
     const st = LA.state; if (!st) return;
-    const R = LA.rail, running = st.running, docking = R.docking;
-    const shown = docking || running;
+    const R = LA.rail, running = st.running, docking = R.docking, shown = docking || running || "";
     document.querySelectorAll(".model").forEach((l) => l.classList.toggle("docked", l.dataset.k === running && !docking));
     const secs = docking && R.dockStart ? Math.round((Date.now() - R.dockStart) / 1000) : 0;
-    const state = docking ? `loading, ${secs} s` : R.rec ? "listening" : running ? "loaded" : "";
-    $("stripModel").textContent = shown ? LA.name(shown) : "";
-    $("stripState").textContent = shown ? "· " + state : R.rec ? "Listening" : "No model loaded";
-    $("led").className = "led" + (docking ? " busy" : R.rec ? " rec" : running ? " on" : "");
+    $("stripModel").textContent = shown ? LA.name(shown) : ""; $("stripModel").title = shown ? LA.name(shown) : "";
+    $("stripState").textContent = docking ? `Loading, ${secs} s` : R.rec ? "Listening" : running ? "Loaded and ready" : "No model loaded";
+    if (R.shown !== shown) {
+      R.shown = shown;
+      LA.clear($("nowSign")); if (shown) $("nowSign").append(LA.sign(LA.model(shown), 32));
+      document.documentElement.style.setProperty("--h", LA.hue(LA.model(shown)));
+    }
     $("stripBusy").textContent = st.busy === "tuning" ? "Optimising" : st.busy === "testing" ? "Testing quality" : st.busy === "downloading" ? "Downloading" : "";
+    $("stopModelBtn").hidden = !shown;
     $("stopModelBtn").disabled = !running || !!LA.rail.locked || st.busy === "testing" || st.busy === "tuning";
   };
 })();

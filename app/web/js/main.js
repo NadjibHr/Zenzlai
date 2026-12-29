@@ -37,9 +37,14 @@
     LA.route();
     if (view === "wizard") LA.wizard.tick();
     else if (view === "chat") LA.chat.onState();
-    else if (view === "models") { LA.models.onState(); LA.paintRail(); }
+    else if (view === "models") { LA.models.onState(); LA.chat.paintVoice(); LA.paintRail(); }
   });
   window.addEventListener("hashchange", LA.route);
+
+  document.querySelectorAll('#themeGroup input[name="theme"]').forEach((r) => {
+    r.checked = r.value === LA.theme.get();
+    r.addEventListener("change", () => LA.theme.set(r.value));
+  });
 
   LA.start().then(() => {
     if (!LA.state) {

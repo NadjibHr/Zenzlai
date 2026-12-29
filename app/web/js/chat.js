@@ -1,13 +1,9 @@
-/* Chat: automatic or manual model, streaming answers, pictures, voice switch, microphone and the session info panel. */
+/* Chat: automatic or manual model, streaming answers, pictures, voice switch, microphone, the lines and the Details panel. */
 (function () {
   "use strict";
   const LA = window.LA, $ = LA.$, h = LA.h, esc = LA.esc;
   const S = { mode: "auto", convKey: null, history: [], image: null, busy: false, abort: null, rec: null, micStarting: false, sig: "", voiceBusy: false, used: null, last: null, live: null, statsFor: null, written: 0, est: false };
-  const ICON = {
-    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
-    stop: '<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/>',
-    send: '<path d="M12 19V5M6 11l6-6 6 6"/>',
-  };
+  const icon = (id, name) => $(id).firstElementChild.setAttribute("href", "#i-" + name);
 
   /* ---------- small markdown ---------- */
   function inline(s) {
@@ -33,50 +29,90 @@
     return out.join("");
   }
 
-  function hint(text, error) { $("hint").textContent = text || ""; $("hint").classList.toggle("error", !!error); }
+  const REST = "Nothing leaves this computer";
+  function hint(text, error) { const t = text || REST; if ($("hint").textContent !== t) $("hint").textContent = t; $("hint").classList.toggle("error", !!error); }
+  const tell = (text, error) => (document.body.dataset.view === "chat" ? hint : LA.toast)(text, error);        // the side bar is there on the Models page too
   let follow = true, hands = 0, dragging = false, lastTop = 0;
   // "instant": a smooth scroll is still moving when the reader scrolls up, and its late
   // scroll events would read as "back at the bottom" and switch the following on again.
   function scrollDown(force) { if (force) follow = true; if (!follow) return; const t = $("thread"); t.scrollTo({ top: t.scrollHeight, behavior: "instant" }); }
+  const slim = matchMedia("(max-width: 780px)");
   const models = () => (LA.state ? LA.state.installed : []);
   const vision = (id) => { const m = LA.model(id); return !!(m && (m.vision || (m.roles || []).includes("vision"))); };
   const voiceOn = () => { const v = LA.state && LA.state.voice; return !!(v && v.installed && v.enabled); };
 
-  /* ---------- rail: model list ---------- */
+  /* ---------- the lines: they show what is really happening ---------- */
+  const lines = new LA.Strands($("lines"), { gap: 3.2, width: 1.5 }), hero = new LA.Strands($("hero"), { gap: 8, width: 2.6, wide: true });
+  function phase(p) { S.phase = p; paintLines(); }
+  function paintLines() {
+    const st = LA.state || {}, id = LA.rail.docking || st.loading || st.running, m = LA.model(id);
+    const state = S.rec ? "listen" : LA.rail.docking || st.loading ? "wake" : S.phase || (st.running ? "rest" : "sleep"), sig = state + ":" + (id || "");
+    if (sig === S.lines) return;
+    S.lines = sig;
+    const look = { n: m ? LA.strandsOf(m) : 3, h: LA.hue(m), level: 1 };
+    lines.set(state, look);
+    hero.set(state === "sleep" ? "rest" : state, m ? look : { ...look, n: 6 });                             // the empty page is never grey
+  }
+  $("empty").addEventListener("pointermove", (e) => { const r = $("hero").getBoundingClientRect(); hero.pointer({ x: e.clientX - r.left, y: e.clientY - r.top }); });
+  $("empty").addEventListener("pointerleave", () => hero.pointer(null));
+
+  /* ---------- the empty page ---------- */
+  const STARTERS = [["reason", "Why does my button fire twice?"], ["coder", "Write a driver for an SPI sensor"], ["vision", "What is wrong in this schematic?"], ["chat", "Help me answer an email politely"]];
+  function fresh(on) {
+    $("chatView").classList.toggle("fresh", on);
+    $("empty").hidden = $("starters").hidden = !on; $("chatTitle").hidden = on;
+  }
+  function paintStarters() {
+    LA.clear($("starters")).append(...STARTERS.filter(([role]) => models().some((m) => (m.roles || []).includes(role))).map(([role, text]) =>
+      h("button", { type: "button", onclick: () => { $("input").value = text; autoGrow(); updateSend(); $("input").focus(); if (role === "vision") $("file").click(); } },
+        LA.sign({ roles: [role], intelligence: 1 }, 24), h("span", { text }))));
+  }
+
+  /* ---------- choosing the model ---------- */
   function buildRail() {
     const list = models();
-    const sig = list.map((m) => m.model_id + ":" + m.name + ":" + m.tuned + ":" + Math.round(m.gen_tps || 0)).join("|");
+    const sig = list.map((m) => [m.model_id, m.name, m.tuned, Math.round(m.gen_tps || 0), m.intelligence, m.roles].join(":")).join("|");
     if (sig === S.sig) return;
     S.sig = sig;
     if (S.mode !== "auto" && !list.some((m) => m.model_id === S.mode)) S.mode = "auto";
-    const row = (k, name, use, badge) => h("label", { class: "model", "data-k": k },
-      h("input", { type: "radio", name: "model", value: k, checked: k === S.mode, onchange: () => { S.mode = k; LA.paintRail(); applyThinking(); paintInfo(); } }),
-      h("span", null, h("span", { class: "dot" }), h("b", null, name, h("em", { class: "tag", text: "Loaded" })), h("i", null, badge, use)));
+    const row = (k, m, name, use, badge) => h("label", { class: "model", "data-k": k, style: `--h:${LA.hue(m)}` },
+      LA.sign(m, 36), h("input", { type: "radio", name: "model", value: k, checked: k === S.mode, onchange: () => { S.mode = k; LA.paintRail(); applyThinking(); paintInfo(); } }),
+      h("span", null, h("b", null, name, h("em", { class: "tag", text: "Loaded" })), h("i", null, badge, use)));
     const box = LA.clear($("models"));
-    box.append(row("auto", "Auto", "picks from your first prompt"));
+    box.append(row("auto", null, "Auto", "Picks a model from your first prompt"));
     list.forEach((m) => {
       const words = [LA.roleWords(m), m.uncensored ? "uncensored" : ""].filter(Boolean).join(" · ");
       const use = m.gen_tps ? [words ? words + " · " : "", h("span", { class: "num", text: String(Math.round(m.gen_tps)) }), " tokens/s"] : words;
       const badge = m.tuned ? null : h("span", { class: "badge notopt mini", tabindex: "0", title: "Not optimised for this computer yet. Open Models to optimise it.", text: "Not optimised" });
-      box.append(row(m.model_id, m.name, use, badge));
+      box.append(row(m.model_id, m, m.name, use, badge));
     });
     $("uncensoredRow").hidden = !list.some((m) => m.uncensored);
+    paintStarters();
+  }
+  function paintPickers() {
+    const m = S.mode !== "auto" ? LA.model(S.mode) : null, of = m || (S.convKey && LA.model(S.convKey)), name = m ? m.name : "Auto";
+    const think = of && of.thinking === false ? "none" : { off: "Off", short: "Short", long: "Long" }[S.think], sig = [S.mode, name, think].join("|");
+    if (sig === S.picks) return;
+    S.picks = sig;
+    LA.clear($("pickModel")).append(LA.sign(m, 24), h("span", { class: "sr", text: "Model: " }), h("span", { text: name }), LA.icon("down"));
+    LA.clear($("pickThink")).append(...(think === "none" ? [h("span", { text: "No thinking" })] : [h("span", { class: "think-word", text: "Thinking:" }), h("span", { text: think })]), LA.icon("down"));
   }
 
   /* ---------- voice switch ---------- */
   function applyVoice() {
     const v = LA.state.voice, sw = $("voiceSwitch"), hintEl = $("voiceHint");
+    const say = v.installed + ":" + v.enabled;
     sw.disabled = !v.installed || S.voiceBusy;
     sw.checked = !!(v.installed && v.enabled);
-    LA.clear(hintEl);
-    if (!v.installed) hintEl.append("Not installed. You can add it from the ", h("a", { href: "#/models", text: "Models page" }), ".");
-    else if (v.enabled) hintEl.append(v.loaded ? "Microphone on. Speech model is in memory." : "Microphone on. The speech model loads the first time you use it.");
-    else hintEl.append("Off. You type your prompts and no speech model is kept in memory.");
+    if (S.voiceSaid !== say) {
+      S.voiceSaid = say; LA.clear(hintEl);
+      if (!v.installed) hintEl.append("Not installed. You can add it from the ", h("a", { href: "#/models", text: "Models page" }), ".");
+      else if (v.enabled) hintEl.append("Press the microphone, speak French or English, press it again. Your words arrive in the box in English. The first time takes longer: the speech model loads.");
+      else hintEl.append("Off. You type your prompts and no speech model is kept in memory.");
+    }
     const usable = voiceOn();
     $("mic").hidden = !usable;
-    $("bar").classList.toggle("no-mic", !usable);
-    const tv = $("tipVoice"); if (tv) tv.hidden = !usable;
-    $("input").placeholder = usable ? (matchMedia("(max-width: 860px)").matches ? "Ask anything" : "Ask anything, or press the microphone") : "Ask anything";
+    $("input").placeholder = usable && !slim.matches ? "Ask anything, or press the microphone" : "Ask anything";
     if (!usable && S.rec) S.rec.recorder.stop();
   }
   $("voiceSwitch").addEventListener("change", async () => {
@@ -84,8 +120,8 @@
     S.voiceBusy = true; $("voiceSwitch").disabled = true;
     try {
       await LA.api("/api/voice", { enabled: want });
-      hint(want ? "Voice is on." : "Voice is off. The speech model was removed from memory.");
-    } catch (e) { hint(e.message, true); }
+      tell(want ? "Voice is on." : "Voice is off. The speech model was removed from memory.");
+    } catch (e) { tell(e.message, true); }
     S.voiceBusy = false;
     await LA.refresh(); applyVoice();
   });
@@ -106,21 +142,21 @@
     const caps = m ? m.thinking_caps : LA.state && LA.state.thinking_caps;
     thinkRadios().forEach((r) => {
       r.disabled = none; r.checked = r.value === S.think;
-      r.parentElement.title = none ? "" : thinkText(r.value, caps, !!m);
+      r.parentElement.querySelector("small").textContent = none ? "" : thinkText(r.value, caps, !!m);
     });
-    $("thinkHint").textContent = none ? "This model has no thinking mode." : thinkText(S.think, caps, !!m);
+    $("thinkHint").textContent = none ? "This model has no thinking mode." : "Thinking helps with hard questions, and the answer takes longer.";
+    paintPickers();
   }
   thinkRadios().forEach((r) => r.addEventListener("change", () => { S.think = r.value; LA.store.set("la.thinking", S.think); applyThinking(); paintInfo(); }));
 
-  /* ---------- session info panel ---------- */
+  /* ---------- Details panel ---------- */
   const narrow = matchMedia("(max-width: 1180px)");
   const infoKey = () => (narrow.matches ? "la.info.narrow" : "la.info");
   const num = (v) => typeof v === "number" && isFinite(v) && v >= 0;
   const fmtN = (v) => (num(v) ? Math.round(v).toLocaleString("en-US") : "-");
-  const PAD_TOKENS = 1024;
   const ctxOf = (m) => (m && num(m.ctx) && m.ctx ? m.ctx : 8192);                   // 8192: what the server uses when a model has no size saved
   function applyInfo() {
-    const v = LA.store.get(infoKey()), open = v === "1" || (v !== "0" && !narrow.matches);
+    const open = LA.store.get(infoKey()) === "1";
     $("info").hidden = !open; $("infoToggle").setAttribute("aria-expanded", String(open));
   }
   document.querySelectorAll("#info details").forEach((d) => {
@@ -128,9 +164,13 @@
     if (v) d.open = v === "1";
     d.addEventListener("toggle", () => LA.store.set(k, d.open ? "1" : "0"));
   });
-  $("infoToggle").addEventListener("click", () => { LA.store.set(infoKey(), $("info").hidden ? "1" : "0"); applyInfo(); });
+  const openInfo = (open) => { LA.store.set(infoKey(), open ? "1" : "0"); applyInfo(); };
+  $("infoToggle").addEventListener("click", () => openInfo($("info").hidden));
+  $("info").addEventListener("keydown", (e) => { if (e.key === "Escape" && !e.defaultPrevented) { openInfo(false); $("infoToggle").focus(); } });
   narrow.addEventListener("change", applyInfo);
   applyInfo();
+  const wave = LA.wave(0, 280, 14, 6, 80, 0), usedLine = LA.svg("path", { d: wave, class: "used", pathLength: "100" });
+  $("infoBar").append(LA.svg("svg", { viewBox: "0 0 280 28", "aria-hidden": "true" }, LA.svg("path", { d: wave }), usedLine));
   function paintInfo() {
     const id = S.mode !== "auto" ? S.mode : S.convKey, m = id ? LA.model(id) : null;
     if (S.statsFor !== id) { S.statsFor = id; S.used = null; S.last = null; S.est = false; }      // numbers of another model say nothing about this one
@@ -140,16 +180,13 @@
     $("infoCtx").textContent = used === null ? "No answer yet" : (S.est ? "about " : "") + (size ? `${fmtN(used)} of ${fmtN(size)} tokens` : `${fmtN(used)} tokens`);
     $("infoPct").textContent = part === null ? "" : Math.round(part * 100) + "%";
     const bar = $("infoBar");
-    const pads = size ? Math.ceil(size / PAD_TOKENS) : 0;
-    if (bar.children.length !== pads) LA.clear(bar).append(...Array.from({ length: pads }, () => h("i")));
-    bar.classList.toggle("warn", part !== null && part >= 0.8);
-    Array.from(bar.children).forEach((pad, i) => {
-      const f = used === null ? 0 : Math.max(0, Math.min(1, used / PAD_TOKENS - i));
-      pad.style.setProperty("--f", f.toFixed(3)); pad.classList.toggle("full", f >= 1);
-    });
-    $("infoKey").hidden = !pads;
-    $("infoScale").textContent = pads ? `1 pad = ${fmtN(PAD_TOKENS)} tokens` : "";
-    $("infoWarn").hidden = !(part !== null && part >= 0.8);
+    const full = part !== null && part >= 0.8, pages = size ? LA.fmt.pages(size) : 0;
+    bar.classList.toggle("warn", full);
+    bar.setAttribute("aria-label", part === null ? "No answer yet" : `${Math.round(part * 100)}% of the context used`);
+    usedLine.style.display = part === null ? "none" : ""; usedLine.style.strokeDasharray = `${Math.min(100, (part || 0) * 100).toFixed(1)} 200`;
+    $("infoWarn").hidden = !full;
+    $("memSay").textContent = part === null ? "" : full ? `Memory ${Math.round(part * 100)}% full` : `${Math.min(pages, LA.fmt.pages(size - used))} of ${pages} pages of memory left`;
+    $("memSay").classList.toggle("warn", full);
     $("infoOut").textContent = fmtN(a.out);
     $("infoThinkRow").hidden = !num(a.think); $("infoThink").textContent = fmtN(a.think);
     $("infoSpeed").textContent = num(a.speed) && a.speed ? Math.round(a.speed) + " tokens/s" : "-";
@@ -207,7 +244,8 @@
       $("envInstr").textContent = e.instructions ? `Set, ${e.instructions.length.toLocaleString("en-US")} characters` : "None";
       $("envMem").textContent = !e.memory.length ? "None" : e.memory.length === 1 ? "1 note" : `${e.memory.length} notes`;
     }
-    $("fileRow").hidden = !(e && e.folder);
+    $("headEnv").hidden = !e; LA.clear($("headEnv")).append(LA.icon("folder"), h("span", { text: e ? e.name : "" }));
+    paintAttach();
     $("envToolsRow").hidden = !e || editing();
     if (e) {
       $("envTools").checked = !!e.tools; $("envTools").disabled = !e.folder || E.toolsBusy;
@@ -314,15 +352,21 @@
   const MAX_FILES = 5;
   const kb = (n) => (n < 1024 ? n + " B" : Math.round(n / 1024) + " KB");
   function pickNote(text, bad) { $("fileNote").textContent = text || ""; $("fileNote").classList.toggle("bad", !!bad); }
-  function paintChips() {
-    LA.clear($("fileChips")).append(...E.chips.map((f) => h("li", null, h("span", { text: f.path, title: f.path }),
-      h("button", { type: "button", "aria-label": "Remove the file " + f.path, onclick: () => { E.chips = E.chips.filter((x) => x !== f); paintChips(); $("attachFile").focus(); } }, "Remove"))));
+  function paintAttach() {
+    const e = envNow(), ready = !!(e && e.folder);
+    $("attachFile").disabled = !ready || !models().length;
+    $("attachFileNote").textContent = ready ? "" : e ? "This environment has no folder yet. Choose one in Details." : "Choose an environment with a folder in Details first.";
   }
-  function closePick(focus) { $("filePick").hidden = true; $("attachFile").setAttribute("aria-expanded", "false"); if (focus) $("attachFile").focus(); }
+  function paintChips() {
+    $("fileRow").hidden = !E.chips.length;
+    LA.clear($("fileChips")).append(...E.chips.map((f) => h("li", null, h("span", { text: f.path, title: f.path }),
+      h("button", { type: "button", "aria-label": "Remove the file " + f.path, onclick: () => { E.chips = E.chips.filter((x) => x !== f); paintChips(); $("addBtn").focus(); } }, "Remove"))));
+  }
+  function closePick(focus) { $("filePick").hidden = true; if (focus) $("addBtn").focus(); }
   async function openPick() {
     const id = S.env;
     if (E.chips.length >= MAX_FILES) { hint(`At most ${MAX_FILES} files can be attached to one message.`, true); return; }
-    $("filePick").hidden = false; $("attachFile").setAttribute("aria-expanded", "true");
+    $("filePick").hidden = false;
     $("fileFind").value = ""; E.files = null; LA.clear($("fileList")); pickNote("Looking for text files…"); $("fileFind").focus();
     try { const r = await LA.api("/api/envs/files", { id }); if (S.env === id) { E.files = r; paintPick(); } }
     catch (e) { pickNote(e.message, true); }
@@ -346,7 +390,7 @@
       E.chips.push({ path: r.path, text: r.text }); paintChips(); closePick(true); hint("");
     } catch (e) { pickNote(e.message, true); }                                     // the list stays open: another file can be chosen
   }
-  $("attachFile").addEventListener("click", () => ($("filePick").hidden ? openPick() : closePick(true)));
+  $("attachFile").addEventListener("click", () => setTimeout(openPick));                 // after the pop-up has closed and given the focus back
   $("fileFind").addEventListener("input", paintPick);
   $("filePick").addEventListener("keydown", (ev) => { if (ev.key === "Escape") { ev.preventDefault(); closePick(true); } });
   function fileBlock(f) {
@@ -355,7 +399,7 @@
     return `File: ${f.path}\n${fence}\n${f.text.replace(/\n$/, "")}\n${fence}\n\n`;
   }
   function checkFit(id, files) {
-    // the same memory size as the Info panel, and a rough 4 characters per token
+    // the same memory size as the Details panel, and a rough 4 characters per token
     const size = ctxOf(LA.model(id)), name = LA.name(id), tok = (f) => Math.ceil(f.text.length / 4);
     const refuse = (text) => Object.assign(new Error(text), { giveBack: true });
     const big = files.find((f) => tok(f) > size);
@@ -369,15 +413,15 @@
 
   /* ---------- conversation ---------- */
   function addUser(text, image, names) {
-    const e = $("empty"); if (e) e.remove();
+    fresh(false); if (!S.history.length) $("chatTitle").textContent = text;
     const el = document.createElement("div"); el.className = "msg user";
     el.innerHTML = (image ? `<img src="${image}" alt="Picture you attached">` : "") + `<div class="bubble">${esc(text)}</div>`;
     if (names.length) el.querySelector(".bubble").prepend(h("span", { class: "bubble-files" }, names.map((n) => h("span", { text: n }))));   // names only: the contents go to the model
     $("messages").append(el); scrollDown(true); return el;
   }
-  function addAi() {
-    const el = document.createElement("div"); el.className = "msg ai";
-    el.innerHTML = '<div class="text"><span class="thinking"><span class="spinner"></span><span class="tlabel">Waiting for the model</span></span></div><div class="stamp"></div>';
+  function addAi(id) {
+    const el = h("div", { class: "msg ai" }, LA.sign(LA.model(id), 32), h("p", { class: "who", text: LA.name(id) }),
+      h("div", { class: "text" }, h("span", { class: "thinking" }, h("span", { class: "tlabel", text: "Reading" }))), h("div", { class: "stamp" }));
     $("messages").append(el); scrollDown(); return el;
   }
   function notice(text, error, plain, details) {
@@ -390,15 +434,15 @@
     if (LA.state.running === id) return;
     const name = LA.name(id);
     const n = notice(`Loading ${name}. Large models can take a minute or more the first time; any other model is unloaded first.`, false, true);
-    LA.rail.docking = id; LA.rail.locked = true; LA.rail.dockStart = Date.now(); LA.paintRail();
-    const tick = setInterval(LA.paintRail, 1000);                  // the seconds in the top bar; timers still run in a hidden tab
+    LA.rail.docking = id; LA.rail.locked = true; LA.rail.dockStart = Date.now(); LA.paintRail(); paintLines();
+    const tick = setInterval(LA.paintRail, 1000);                  // the seconds in the side bar; timers still run in a hidden tab
     try {
       await LA.api("/api/load", { model_id: id });
     } catch (e) {
       const err = new Error(e.message); err.status = e.status; err.details = e.data && [e.data.detail].concat(e.data.log_tail || []).filter(Boolean); throw err;
     } finally {
       clearInterval(tick); n.remove();
-      LA.rail.docking = null; LA.rail.locked = false; await LA.refresh(); LA.paintRail();
+      LA.rail.docking = null; LA.rail.locked = false; await LA.refresh(); LA.paintRail(); paintLines();
     }
   }
   async function send() {
@@ -425,13 +469,13 @@
       await ensureModel(id);
       const full = files.map(fileBlock).join("") + text;
       S.history.push({ role: "user", content: image ? [{ type: "image_url", image_url: { url: image } }, { type: "text", text: full }] : full });
-      ai = addAi();
+      ai = addAi(id);
       let r = await stream(id, ai, acc);
       while (r.pending) {                              // the model asks to change files: the person decides, then the model goes on
         for (const p of r.pending) S.history.push({ role: "tool", tool_call_id: p.call_id, content: await decide(p, env) });
         hint("");
         if (S.abort.signal.aborted) throw Object.assign(new Error("Stopped"), { name: "AbortError" });
-        r = await stream(id, addAi(), acc);
+        r = await stream(id, addAi(id), acc);
       }
       if (r.end) notice(r.end, false, true);
       else S.history.push({ role: "assistant", content: r.text });
@@ -457,11 +501,11 @@
       }
       if (e.status === 400) loadEnvs();                // e.g. the environment was deleted in another tab
       if (e.name !== "AbortError") notice(e.message, true, false, details);
-    } finally { S.busy = false; S.abort = null; setSend(false); updateSend(); LA.paintRail(); $("input").focus(); LA.refresh(); }
+    } finally { S.busy = false; S.abort = null; phase(null); setSend(false); updateSend(); LA.paintRail(); $("input").focus(); LA.refresh(); }
   }
   async function stream(id, el, acc, over) {
     if (!S.abort) S.abort = new AbortController();                 // one for the whole answer: file actions and approvals included
-    acc.el = el; acc.out = "";
+    acc.el = el; acc.out = ""; phase("read");
     const t0 = Date.now();                                          // the wait for the first word counts too
     const r = await fetch("/api/chat", { method: "POST", body: JSON.stringify(Object.assign({ model_id: id, messages: S.history, thinking: S.think, environment: S.env || null }, over)), signal: S.abort.signal });
     if (!r.ok) { const err = new Error((await r.json().catch(() => ({}))).error || "The model did not answer."); err.status = r.status; throw err; }
@@ -474,9 +518,9 @@
         S.history.push(m);
         if (!m.tool_calls) return;
         // what the model wrote before asking stays as its own message; what it writes next gets a new one
-        if (out.trim()) { el = acc.el = addAi(); box = el.querySelector(".text"); }
+        if (out.trim()) { el = acc.el = addAi(id); box = el.querySelector(".text"); }
         else { const t = el.querySelector(".tlabel"); if (t) t.textContent = "Working with files"; }
-        out = acc.out = ""; thought = false;
+        out = acc.out = ""; thought = false; phase("read");
       });
       if (z.line) el.before(h("p", { class: "tool-line", text: z.line }));
       if (z.approve) res.pending = z.approve;
@@ -500,15 +544,15 @@
         if (j.usage) st.usage = j.usage;
         const d = (j.choices && j.choices[0] && j.choices[0].delta) || {};
         if (d.content && !out && thought && num(t.predicted_n)) st.think = t.predicted_n;
-        if (d.reasoning_content && !out && !thought) { thought = true; box.querySelector(".tlabel").textContent = "Thinking"; }
-        if (d.content) { if (!out) started = Date.now(); out += d.content; acc.out = out; box.innerHTML = md(out); scrollDown(); }
+        if (d.reasoning_content && !out && !thought) { thought = true; box.querySelector(".tlabel").textContent = "Thinking"; phase("think"); }
+        if (d.content) { if (!out) { started = Date.now(); phase("write"); } out += d.content; acc.out = out; box.innerHTML = md(out); scrollDown(); }
         paintInfo();
       }
     }
     if ((res.pending || res.end) && !out.trim()) { el.remove(); acc.el = null; return res; }
     if (!out.trim()) throw Object.assign(new Error("The model returned no answer text. It may have used its whole budget thinking; set Thinking to Off or Short and try again, or choose another model."), { empty: true });
     const secs = ((Date.now() - started) / 1000).toFixed(0);
-    el.querySelector(".stamp").innerHTML = `<span class="who">${esc(LA.name(id))}</span><span>${speed ? Math.round(speed) + " tokens/s" : ""}</span><span>${secs} s</span>`;
+    LA.clear(el.querySelector(".stamp")).append(...[speed ? Math.round(speed) + " tokens/s" : "", secs + " s"].filter(Boolean).map((text) => h("span", { text })));
     res.text = out; return res;
   }
 
@@ -526,7 +570,7 @@
     const ask = h("p", { id: `tc${n}d`, text: "The model asks to make this change. Nothing is saved until you press Apply." });
     const card = h("div", { class: "tool-card", role: "group", tabindex: "-1", "aria-labelledby": `tc${n}`, "aria-describedby": `tc${n}d` },
       h("p", { class: "tool-title", id: `tc${n}`, text: title }), ask, ...body, actions, note);
-    $("messages").append(card); scrollDown(); card.focus();
+    $("messages").append(card); scrollDown(); card.focus(); phase(null);
     hint("The model asks to change a file. Apply or refuse it in the conversation.");
     return new Promise((done, fail) => {
       const signal = S.abort.signal;
@@ -565,7 +609,7 @@
   }
   function setSend(streaming) {
     $("send").classList.toggle("stop", streaming); $("send").setAttribute("aria-label", streaming ? "Stop answering" : "Send");
-    $("sendIcon").innerHTML = streaming ? ICON.stop : ICON.send; $("send").disabled = false;
+    $("send").title = streaming ? "Stop" : "Send"; icon("sendIcon", streaming ? "stop" : "up"); $("send").disabled = false;
     paintCompact();
   }
 
@@ -611,7 +655,7 @@
         : e.empty ? { text: "The model returned no summary. Nothing was compacted.", error: true }
           : { text: "The summary could not be made, so nothing was compacted.", error: true, details: [e.message].concat(e.details || []) };
     } finally {
-      n.remove(); S.live = null; S.busy = false; S.abort = null; setSend(false); updateSend(); paintInfo(); LA.paintRail();
+      n.remove(); S.live = null; S.busy = false; S.abort = null; phase(null); setSend(false); updateSend(); paintInfo(); LA.paintRail();
       if (fail) notice(fail.text, fail.error, !fail.error, fail.details); else scrollDown();
       $("input").focus(); LA.refresh();
     }
@@ -634,7 +678,7 @@
       recorder.ondataavailable = (e) => chunks.push(e.data);
       recorder.onstop = async () => {
         release(); S.rec = null; LA.rail.rec = false;
-        $("mic").classList.remove("rec"); $("mic").setAttribute("aria-label", "Start recording"); $("micIcon").innerHTML = ICON.mic; $("wave").hidden = true; LA.paintRail();
+        $("mic").classList.remove("rec"); $("mic").setAttribute("aria-label", "Start recording"); $("mic").style.removeProperty("--level"); icon("micIcon", "mic"); LA.paintRail(); paintLines();
         if (!voiceOn()) { hint("Voice was switched off, so the recording was dropped."); return; }
         $("mic").disabled = true; hint("Turning your speech into English. A few seconds; the first time takes longer while the speech model loads.");
         try {
@@ -646,13 +690,12 @@
       };
       recorder.start(); started = true;
       S.rec = { recorder }; LA.rail.rec = true;
-      $("mic").classList.add("rec"); $("mic").setAttribute("aria-label", "Stop recording"); $("micIcon").innerHTML = ICON.stop;
-      $("wave").hidden = false; hint("Listening. Press the button again when you have finished."); LA.paintRail();
+      $("mic").classList.add("rec"); $("mic").setAttribute("aria-label", "Stop recording"); icon("micIcon", "stop");
+      hint("Listening. Press the button again when you have finished."); LA.paintRail(); paintLines();
       const loop = () => {
         if (!S.rec) return; an.getByteTimeDomainData(data); let peak = 0; for (const v of data) peak = Math.max(peak, Math.abs(v - 128));
-        const cv = $("wave"), g = cv.getContext("2d"); g.clearRect(0, 0, cv.width, cv.height); g.lineWidth = 2; g.strokeStyle = "#B3261E"; g.beginPath();
-        for (let i = 0; i < data.length; i++) { const x = i / (data.length - 1) * cv.width, y = cv.height / 2 + (data[i] - 128) / 128 * cv.height * 1.4; i ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke();
-        const level = Math.min(1, peak / 70).toFixed(2); $("mic").style.setProperty("--level", level); requestAnimationFrame(loop);
+        const level = Math.min(1, peak / 70); $("mic").style.setProperty("--level", level.toFixed(2));
+        lines.level = hero.level = 0.25 + 1.75 * level; requestAnimationFrame(loop);                                // the lines follow the voice
       };
       loop();
     } catch (e) {
@@ -697,37 +740,37 @@
     rd.readAsDataURL(f);
   });
   $("newBtn").addEventListener("click", () => {
-    if (S.busy) return; S.history = []; S.convKey = null; clearImage(); E.chips = []; paintChips(); closePick(false);
+    location.hash = "#/chat";
+    if (S.busy) { hint("Stop the answer first, then start a new conversation."); return; }
+    S.history = []; S.convKey = null; clearImage(); E.chips = []; paintChips(); closePick(false);
     S.used = null; S.last = null; S.written = 0; S.est = false;
-    hint("New conversation. Auto will pick a model again.");
+    hint(""); fresh(true);
     document.querySelectorAll("#messages .msg, #messages .notice, #messages .compact-mark, #messages .tool-line, #messages .tool-card").forEach((e) => e.remove()); LA.paintRail(); applyThinking(); paintInfo(); $("input").focus();
   });
   $("stopModelBtn").addEventListener("click", async () => {
     $("stopModelBtn").disabled = true;
-    try { await LA.api("/api/stop", {}); hint("Model unloaded. Its memory is free again."); } catch (e) { hint(e.message, true); }
-    await LA.refresh(); LA.paintRail();
+    try { await LA.api("/api/stop", {}); tell("Model unloaded. Its memory is free again."); } catch (e) { tell(e.message, true); }
+    await LA.refresh(); LA.paintRail(); paintLines();
   });
   function updateSend() { $("send").disabled = !S.busy && !$("input").value.trim(); }
 
   function emptyState() {
-    const e = $("empty"); if (!e) return;
-    let btn = $("emptyBtn");
-    if (!models().length) {
-      if (!btn) e.append(h("a", { class: "btn primary", id: "emptyBtn", href: "#/models" }, "Add a model"));
-      e.querySelector("h1").textContent = "No models yet";
-    } else if (btn) { btn.remove(); e.querySelector("h1").textContent = "Ready"; }
+    const none = !models().length, btn = $("emptyBtn");
+    if (none && !btn) $("empty").append(h("a", { class: "btn primary", id: "emptyBtn", href: "#/models" }, "Add a model"));
+    else if (!none && btn) btn.remove();
+    $("emptyTitle").textContent = none ? "No models yet" : "What do you need?";
   }
 
   LA.chat = {
+    paintVoice: applyVoice,
     show() { S.sig = ""; this.onState(); loadEnvs(); setTimeout(() => $("input").focus(), 50); },
     onState() {
       if (!LA.state) return;
       buildRail(); applyVoice(); applyThinking(); paintInfo(); emptyState();
       const dis = !models().length;
-      $("input").disabled = dis; $("attach").disabled = dis; $("attachFile").disabled = dis;
-      LA.paintRail(); updateSend();
+      $("input").disabled = dis; $("attach").disabled = dis; paintAttach();
+      LA.paintRail(); paintLines(); updateSend();
       if (LA.state.loading && !S.busy) hint("A model is loading…");
     },
   };
-  if (matchMedia("(max-width: 860px)").matches) $("input").placeholder = "Ask anything";
 })();

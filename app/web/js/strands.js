@@ -59,7 +59,7 @@
       if (!this.ink) { const css = getComputedStyle(c); this.ink = { l: css.getPropertyValue("--ml"), c: css.getPropertyValue("--mc"), grey: css.getPropertyValue("--edge") }; }
       const { l: L, c: C, grey } = this.ink, big = this.wide ? 2.6 : 1, k = 2 * Math.PI / p.L / big;
       const gap = this.wide ? Math.min(this.gap * big, H * 0.5 / this.n) : this.gap;
-      const high = Math.max(2, this.wide ? (H - gap * (this.n - 1)) / 2 - 4 : H / 2 - this.gap - 2) * p.A * this.level;
+      const high = Math.max(2, (H - gap * (this.n - 1)) / 2 - this.width) * p.A * this.level;
       g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, W, H); g.lineWidth = this.width; g.lineCap = g.lineJoin = "round";
       for (let i = 0; i < this.n; i++) {
         const s = i - (this.n - 1) / 2;
