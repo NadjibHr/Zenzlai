@@ -32,14 +32,6 @@
   --new-tint: oklch(.54 .18 240 / .1);
   --shadow: 0 12px 32px oklch(.3 .05 305 / .16), 0 2px 6px oklch(.3 .05 305 / .1);
 }
-/* names of the look before this one: still used by setup.css, gone with the new Models page */
-:root {
-  --mask: var(--frame); --mask-deep: var(--raise); --mask-hover: var(--raise); --mask-line: var(--line); --mask-ink: var(--ink); --mask-ink-2: var(--ink2);
-  --bg: var(--sheet); --raised: var(--sheet); --step: var(--edge); --ink-2: var(--ink2); --bubble: var(--raise);
-  --gold: var(--ink); --gold-ink: var(--sheet); --gold-text: var(--ink);
-  --ok: var(--ink); --ok-tint: var(--new-tint); --amber: var(--warn); --amber-tint: var(--warn-tint); --hot: var(--bad); --hot-tint: var(--bad-tint);
-  --label: var(--display); --body: var(--font); --rail-w: 17.5rem;
-}
 * { box-sizing: border-box; }
 html, body { height: 100%; }
 body { margin: 0; color: var(--ink); background: var(--frame); font: 400 .9375rem/1.5 var(--font); caret-color: var(--ink); overflow: hidden; -webkit-font-smoothing: antialiased; }

@@ -516,7 +516,7 @@
     const anyPads = st.installed.some(measured);
     if (st.installed.length) el.append(h("div", { class: "table-wrap" }, h("table", { class: "dtable inst-table" },
       h("thead", null, h("tr", null, h("th", { scope: "col", text: "Model" }), h("th", { scope: "col", text: "Use" }), h("th", { scope: "col", text: "Context" }),
-        h("th", { scope: "col" }, "Speed", anyPads ? h("span", { class: "th-scale" }, " · 1 pad = ", h("span", { class: "num", text: String(PAD_TPS) }), " tokens/s") : null),
+        h("th", { scope: "col" }, "Speed", anyPads ? h("span", { class: "th-scale" }, " · 1 block = ", h("span", { class: "num", text: String(PAD_TPS) }), " tokens/s") : null),
         h("th", { scope: "col", text: "Quality" }), h("th", { scope: "col" }, h("span", { class: "sr-only", text: "Actions" })))), body)));
     const untuned = st.installed.filter((m) => !m.tuned);
     const after = h("div", { class: "row-actions under-table" });

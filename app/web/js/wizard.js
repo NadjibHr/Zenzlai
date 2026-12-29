@@ -113,7 +113,7 @@
     return W.catalog;
   }
   function stepModels(b) {
-    b.append(head("Choose your models", "Each model is good at something different. Green means it runs fast on this computer. The first choice is a sensible start; change anything you like."));
+    b.append(head("Choose your models", "Each model is good at something different. “Fast” means it runs well on this computer. The first choice is a sensible start; change anything you like."));
     const holder = h("div");
     b.append(holder);
     const loading = () => holder.replaceChildren(h("div", { class: "loading-box" }, h("span", { class: "spinner" }), "Checking which models fit this computer…"));

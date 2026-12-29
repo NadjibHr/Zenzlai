@@ -984,7 +984,7 @@ class Handler(BaseHTTPRequestHandler):
         if system:
             messages.insert(0, {"role": "system", "content": system})
         base = {"model": entry.get("alias") or mid, "stream": True,
-                "timings_per_token": True, "stream_options": {"include_usage": True},   # token counts for the info panel
+                "timings_per_token": True, "stream_options": {"include_usage": True},   # token counts for the Details panel
                 **thinking_fields(entry, can_think(mid), q.get("thinking"))}
         if tools:
             base["tools"] = environments.TOOLS
