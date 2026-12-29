@@ -152,7 +152,7 @@ def installed_models(s=None):
                     "uncensored": bool(e.get("uncensored")), "vision": bool(e.get("vision")),
                     "thinking": thinks,
                     "thinking_caps": {c: thinking_fields(e, True, c)["thinking_budget_tokens"] for c in THINKING_CAPS} if thinks else None,
-                    "tuned": bool(e.get("tuned")), "ctx": e.get("ctx"), "gen_tps": meas.get("gen_tps"),
+                    "tuned": bool(e.get("tuned")), "ctx": e.get("ctx"), "gen_tps": meas.get("gen_tps"), "intelligence": cm.get("intelligence"),
                     "quality": q if isinstance(q, dict) and q else None,
                     # extras used by the Models page
                     "variant_id": e.get("variant_id"), "prompt_tps": meas.get("prompt_tps"), "load_s": meas.get("load_s"),
@@ -778,7 +778,7 @@ def build_report():
 
 MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
         ".svg": "image/svg+xml", ".json": "application/json; charset=utf-8", ".png": "image/png", ".ico": "image/x-icon",
-        ".txt": "text/plain; charset=utf-8", ".woff2": "font/woff2"}
+        ".txt": "text/plain; charset=utf-8"}
 CSP = ("default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; "
        "script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 

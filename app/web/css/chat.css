@@ -53,7 +53,7 @@
 .mic:active { background: var(--line); }
 .mic svg { width: 1.25rem; height: 1.25rem; }
 /* the ring grows with the voice level while recording */
-.mic.rec { border-color: var(--hot); color: var(--hot); background: var(--hot-tint); box-shadow: 0 0 0 calc(var(--level, 0) * 6px) rgba(179, 38, 30, .25); }
+.mic.rec { border-color: var(--hot); color: var(--hot); background: var(--hot-tint); box-shadow: 0 0 0 calc(var(--level, 0) * 6px) var(--bad-tint); }
 .mic:disabled { border-color: var(--line); color: var(--ink-2); background: var(--bg); cursor: not-allowed; box-shadow: none; }
 .field {
   background: var(--raised); border: 1px solid var(--step); border-radius: 10px; display: grid;
@@ -70,9 +70,9 @@ textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: el
 .icon-btn:disabled { cursor: not-allowed; background: transparent; color: var(--step); }
 .icon-btn svg { width: 1.25rem; height: 1.25rem; }
 .send { background: var(--gold); color: var(--gold-ink); box-shadow: inset 0 0 0 1px var(--gold-text); }
-.send:hover { background: #D6A646; color: var(--gold-ink); }
+.send:hover { background: var(--press); color: var(--gold-ink); }
 .send:disabled { background: var(--line); color: var(--ink-2); box-shadow: none; }
-.send.stop, .send.stop:hover { background: var(--hot); color: #FFFFFF; box-shadow: none; }
+.send.stop, .send.stop:hover { background: var(--hot); color: var(--sheet); box-shadow: none; }
 .attached { display: inline-flex; align-items: center; gap: .5rem; padding: .25rem .25rem .25rem .25rem; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; font: 400 .75rem/1.2 var(--mono); color: var(--ink-2); width: fit-content; max-width: 100%; overflow-wrap: anywhere; }
 .attached img { width: 2.2rem; height: 2.2rem; object-fit: cover; display: block; border-radius: 4px; }
 .attached button { border: 0; background: none; color: var(--ink); padding: .375rem .5rem; font: 500 .8125rem/1 var(--body); text-decoration: underline; text-underline-offset: .2em; border-radius: 4px; }
@@ -101,7 +101,7 @@ textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: el
 .pads > i { height: .875rem; --pad: var(--gold); border: 1px solid var(--step); border-radius: 2px; background: linear-gradient(90deg, var(--pad) calc(var(--f, 0) * 100%), var(--raised) 0); }
 .pads > i.full { border-color: var(--gold-text); }
 .pads.warn > i { --pad: var(--amber); }
-.pads.warn > i.full { border-color: #7A4A00; }
+.pads.warn > i.full { border-color: var(--warn); }
 .pad-key { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; font-size: .75rem; color: var(--ink-2); }
 .pad-key .key { display: inline-flex; align-items: center; gap: .3rem; }
 .pad-key .key::before { content: ""; width: .4375rem; height: .75rem; border-radius: 2px; border: 1px solid var(--step); background: var(--raised); }

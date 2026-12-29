@@ -1,7 +1,7 @@
 /* Shared helpers: DOM builder, formatting, API calls, state polling, the model status in the top bar. */
 (function () {
   "use strict";
-  const LA = (window.LA = { state: null, jobs: [], needJobs: false, offline: false, rail: { docking: null, dockStart: 0, rec: false } });
+  const LA = (window.LA = Object.assign(window.LA || {}, { state: null, jobs: [], needJobs: false, offline: false, rail: { docking: null, dockStart: 0, rec: false } }));
   const $ = (id) => document.getElementById(id);
   LA.$ = $;
 
