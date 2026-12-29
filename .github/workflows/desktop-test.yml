@@ -42,7 +42,7 @@ jobs:
 
       - name: Test the core
         working-directory: desktop
-        run: cargo test -p zenzlai-core 2>&1 | tee -a ../build-log.txt
+        run: cargo test -p zenzlai-core --no-fail-fast 2>&1 | tee -a ../build-log.txt
 
       - name: Build the program
         if: hashFiles('desktop/src-tauri/tauri.conf.json') != ''
