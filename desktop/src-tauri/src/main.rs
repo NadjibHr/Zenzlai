@@ -1,5 +1,8 @@
 #![windows_subsystem = "windows"]
 
+#[cfg(windows)]
+mod page;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -85,6 +88,8 @@ fn open_window(app: &AppHandle, home: &Path) -> tauri::Result<()> {
             }
         })
         .build()?;
+    #[cfg(windows)]
+    page::reopen_after_a_crash(&window);
     let hidden = window.clone();
     window.on_window_event(move |event| {
         if let WindowEvent::CloseRequested { api, .. } = event {
