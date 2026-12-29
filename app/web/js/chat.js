@@ -445,10 +445,11 @@
       LA.rail.docking = null; LA.rail.locked = false; await LA.refresh(); LA.paintRail(); paintLines();
     }
   }
+  const stopped = () => { if (S.abort.signal.aborted) throw Object.assign(new Error("Stopped"), { name: "AbortError", giveBack: true }); };
   async function send() {
     const text = $("input").value.trim();
     if (!text || S.busy) return;
-    const image = S.image, files = E.chips; S.busy = true; hint("");
+    const image = S.image, files = E.chips; S.busy = true; S.abort = new AbortController(); hint("");
     $("input").value = ""; autoGrow(); clearImage(); E.chips = []; paintChips(); const userEl = addUser(text, image, files.map((f) => f.path));
     setSend(true);
     let ai = null, details = null; const acc = { out: "" }, env = S.env || null;
@@ -467,6 +468,7 @@
       checkFit(id, files);
       S.convKey = id; LA.paintRail(); applyThinking(); paintInfo();
       await ensureModel(id);
+      stopped();
       const full = files.map(fileBlock).join("") + text;
       S.history.push({ role: "user", content: image ? [{ type: "image_url", image_url: { url: image } }, { type: "text", text: full }] : full });
       ai = addAi(id);
@@ -474,7 +476,7 @@
       while (r.pending) {                              // the model asks to change files: the person decides, then the model goes on
         for (const p of r.pending) S.history.push({ role: "tool", tool_call_id: p.call_id, content: await decide(p, env) });
         hint("");
-        if (S.abort.signal.aborted) throw Object.assign(new Error("Stopped"), { name: "AbortError" });
+        stopped();
         r = await stream(id, addAi(id), acc);
       }
       if (r.end) notice(r.end, false, true);
@@ -495,7 +497,8 @@
         if (S.history.length && S.history[S.history.length - 1].role === "user") S.history.pop();
         S.live = null; paintInfo();
         if ((e.status === 409 || e.giveBack) && !ai) {  // refused before anything started (busy server, files too large): give the text and files back
-          userEl.remove(); $("input").value = text; autoGrow();
+          userEl.remove(); $("input").value = text; autoGrow(); if (image) setImage(image);
+          if (!S.history.length && e.name === "AbortError") { LA.clear($("messages")); fresh(true); hint(""); }
           E.chips = files.concat(E.chips.filter((x) => !files.some((f) => f.path === x.path))).slice(0, MAX_FILES); paintChips();
         }
       }
@@ -708,6 +711,7 @@
 
   /* ---------- small controls ---------- */
   function autoGrow() { const t = $("input"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 176) + "px"; }
+  function setImage(src) { S.image = src; LA.clear($("attachedThumb")).append(h("img", { src, alt: "Attached picture" })); $("attached").hidden = false; }
   function clearImage() { S.image = null; $("attached").hidden = true; $("file").value = ""; }
   // Only the reader's own scrolling decides whether the view follows new text: the scroll events
   // that the page itself causes (new text, smooth scrolling, a re-rendered answer) are ignored.
@@ -729,14 +733,18 @@
   });
   $("input").addEventListener("input", () => { autoGrow(); updateSend(); });
   $("input").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
-  $("send").addEventListener("click", () => (S.busy ? S.abort && S.abort.abort() : send()));
+  $("send").addEventListener("click", () => {
+    if (!S.busy) return send();
+    if (S.abort) S.abort.abort();
+    if (LA.rail.docking) hint("Stops as soon as the model has loaded.");
+  });
   $("mic").addEventListener("click", toggleMic);
   $("attach").addEventListener("click", () => $("file").click());
   $("detach").addEventListener("click", clearImage);
   $("file").addEventListener("change", () => {
     const f = $("file").files[0]; if (!f) return;
     const rd = new FileReader();
-    rd.onload = () => { S.image = rd.result; LA.clear($("attachedThumb")).append(h("img", { src: rd.result, alt: "Attached picture" })); $("attachedName").textContent = f.name; $("attached").hidden = false; };
+    rd.onload = () => { $("attachedName").textContent = f.name; setImage(rd.result); };
     rd.readAsDataURL(f);
   });
   $("newBtn").addEventListener("click", () => {
