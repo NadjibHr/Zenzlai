@@ -3,27 +3,60 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light">
+<meta name="color-scheme" content="dark light">
 <title>Zenzlai</title>
 <style>
-  body { margin: 0; min-height: 100vh; display: grid; place-content: center; padding: 2rem; box-sizing: border-box;
-         color: #10241C; background: #F3F5F1; font: 400 .9375rem/1.5 "Segoe UI", -apple-system, system-ui, sans-serif; }
-  main { width: min(36rem, calc(100vw - 4rem)); }
+  :root { --sheet: oklch(.222 .013 305); --raise: oklch(.262 .015 305); --line: oklch(.335 .015 305); --ink: oklch(.955 .006 305); --ink2: oklch(.765 .013 305); --ml: .8; --mc: .125; }
+  @media (prefers-color-scheme: light) {
+    :root { --sheet: oklch(.99 .003 305); --raise: oklch(.962 .006 305); --line: oklch(.885 .009 305); --ink: oklch(.245 .022 305); --ink2: oklch(.47 .02 305); --ml: .54; --mc: .18; }
+  }
+  body { margin: 0; min-height: 100vh; display: grid; place-content: center; box-sizing: border-box; overflow-x: hidden;
+         color: var(--ink); background: var(--sheet); font: 400 .9375rem/1.5 "Segoe UI Variable Text", "Segoe UI", -apple-system, system-ui, sans-serif; }
+  svg { display: block; width: min(30rem, 62vw); overflow: visible; fill: none; stroke-linejoin: round; }
+  stop { stop-color: oklch(var(--ml) var(--mc) var(--h)); }
+  #word path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw var(--d) var(--t) cubic-bezier(.45, 0, .3, 1) forwards; }
+  .l1 { stroke: url(#spec); stroke-width: 7.4; } .l2 { stroke: var(--sheet); stroke-width: 5.2; } .l3 { stroke: url(#spec); stroke-width: 2.6; } .l4 { stroke: var(--sheet); stroke-width: .7; }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+  @media (prefers-reduced-motion: reduce) { #word path { animation: none; stroke-dashoffset: 0; } }
+  main { width: min(36rem, calc(100vw - 4rem)); padding: 2rem 0; }
   p { margin: 0; font-size: 1.125rem; }
-  details { margin-top: 1rem; color: #4A5F55; }
+  details { margin-top: 1rem; color: var(--ink2); }
   summary { cursor: pointer; }
-  summary:focus-visible { outline: 2px solid #7A5A10; outline-offset: 2px; }
-  pre { max-height: 40vh; overflow: auto; padding: .75rem; border: 1px solid #D5DCD4; background: #FBFCFA;
+  summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  pre { max-height: 40vh; overflow: auto; padding: .75rem; border: 1px solid var(--line); border-radius: 12px; background: var(--raise); color: var(--ink);
         font: 400 .8125rem/1.5 "Cascadia Mono", Consolas, monospace; white-space: pre-wrap; }
+  [hidden] { display: none; }
 </style>
 </head>
 <body>
-<main>
-  <p id="text" role="status">Starting…</p>
+<svg id="start" viewBox="-9.5 -16.5 187 42" role="img" aria-label="Zenzlai is starting">
+  <defs>
+    <linearGradient id="spec" gradientUnits="userSpaceOnUse" x1="-160" x2="340" y1="0" y2="0" spreadMethod="reflect">
+      <stop offset="0" style="--h:195"/><stop offset=".333" style="--h:245"/><stop offset=".667" style="--h:298"/><stop offset="1" style="--h:350"/>
+      <animateTransform attributeName="gradientTransform" type="translate" from="0" to="1000" dur="5s" repeatCount="indefinite"/>
+    </linearGradient>
+    <g id="word">
+      <path pathLength="1" d="M-1200 0H15L0 20H15" style="--t:0s;--d:.75s"/>
+      <path pathLength="1" d="M28 10H48A10 10 0 1 0 45.07 17.07" style="--t:.62s;--d:.34s"/>
+      <path pathLength="1" d="M61 0V20M61 10A10 10 0 0 1 81 10V20" style="--t:.75s;--d:.34s"/>
+      <path pathLength="1" d="M94 0H109L94 20H109" style="--t:.88s;--d:.34s"/>
+      <path pathLength="1" d="M122 -11V20" style="--t:1.01s;--d:.34s"/>
+      <path pathLength="1" d="M155 10A10 10 0 1 0 135 10A10 10 0 1 0 155 10M155 0V20" style="--t:1.14s;--d:.34s"/>
+      <path pathLength="1" d="M168 0V13A7 7 0 0 0 175 20H1400" style="--t:1.3s;--d:.7s"/>
+      <path pathLength="1" d="M164.4 -9.5H171.6" style="--t:1.42s;--d:.12s"/>
+    </g>
+  </defs>
+  <use href="#word" class="l1"/><use href="#word" class="l2"/><use href="#word" class="l3"/><use href="#word" class="l4"/>
+</svg>
+<main id="problem" hidden>
+  <p id="text" role="alert"></p>
   <details id="details" hidden><summary>Details</summary><pre id="log"></pre></details>
 </main>
 <script>
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) document.querySelector("animateTransform").remove();
   function showProblem(text, log) {
+    document.getElementById("start").style.display = "none";
+    document.getElementById("problem").hidden = false;
     document.getElementById("text").textContent = text;
     document.getElementById("log").textContent = log;
     document.getElementById("details").hidden = !log;
