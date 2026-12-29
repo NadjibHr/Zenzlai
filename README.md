@@ -51,19 +51,21 @@ Nothing you type is sent to the internet.
 **Lets you chat**
 
 - Picks the right model for each new conversation from your first message (code, reasoning, chat, pictures), or you choose one yourself
-- Voice input: speak your prompt in French or English; it can be switched off at any time
+- Voice input: speak your prompt in French or English; you switch it on or off in **Settings**
+- Dark and light: Zenzlai follows your computer, or you choose one in **Settings**
+- The moving lines above the text box show what the model is doing: loading, reading, thinking or writing. More lines mean a smarter model, and the colour shows what it does best.
 - A **Thinking** setting for models that think before answering: **Off** answers at once, **Short** (the default) thinks briefly, **Long** thinks at length for hard problems. Your choice is remembered.
-- Attach a picture (schematic, screenshot, photo) for models that read images
-- An **Info** panel on the right shows how full the model's memory (its context) is, the speed and size of the last answer, and the model's settings; you can hide it at any time
-- **Compact**, in the **Info** panel, frees the model's memory in a long conversation: the model writes a summary of the conversation so far and continues from it and your last exchange. The summary is written by the model, so some details can be lost; you can open it to check.
+- Attach a picture (schematic, screenshot, photo) with the **+** button, for models that read images
+- A **Details** panel on the right shows how full the model's memory (its context) is, the speed and size of the last answer, and the model's settings; it stays closed until you open it
+- **Compact**, in the **Details** panel, frees the model's memory in a long conversation: the model writes a summary of the conversation so far and continues from it and your last exchange. The summary is written by the model, so some details can be lost; you can open it to check.
 - One model is loaded at a time; closing the window stops it and frees the memory
 
 **Keeps your projects apart with environments**
 
-- An **environment** is like a workspace for one project. You create it and choose it at the top of the **Info** panel.
+- An **environment** is like a workspace for one project. You create it and choose it at the top of the **Details** panel.
 - Its **instructions** tell the model how to work there, for example what the project is about or how to answer
 - Its **memory** is a list of short notes that you write yourself; they are sent with every message
-- It can have a folder on your computer. **Attach a file** lists the text files in that folder, and the ones you pick are added to your message (up to 5 at a time)
+- It can have a folder on your computer. **Attach a file**, under the **+** button, lists the text files in that folder, and the ones you pick are added to your message (up to 5 at a time)
 - To show the list, Zenzlai looks at file names and sizes, and at the first lines of files whose name has no type (such as README). Unless you switch on the setting below, it reads only the files you attach and never changes the folder.
 - **Let the model read and change files in this folder** (off until you switch it on): the model can then list, read and search the text files of the folder by itself while it answers. Each thing it does shows as a short line in the conversation.
 - Every change needs your approval: when the model wants to create or change a file, it shows you the change first, and nothing is saved until you press **Apply**. **Refuse** tells the model no. After **Apply**, **Undo** puts things back as they were, as long as nothing else changed the file.
