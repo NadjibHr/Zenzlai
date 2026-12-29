@@ -1,0 +1,15 @@
+{
+  "productName": "Zenzlai",
+  "version": "0.1.0",
+  "identifier": "app.zenzlai.desktop",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "windows": []
+  },
+  "bundle": {
+    "active": false,
+    "icon": ["../../app/web/icon.ico"]
+  }
+}

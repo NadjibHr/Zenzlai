@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Zenzlai</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-content: center; padding: 2rem; box-sizing: border-box;
+         color: #10241C; background: #F3F5F1; font: 400 .9375rem/1.5 "Segoe UI", -apple-system, system-ui, sans-serif; }
+  main { width: min(36rem, calc(100vw - 4rem)); }
+  p { margin: 0; font-size: 1.125rem; }
+  details { margin-top: 1rem; color: #4A5F55; }
+  summary { cursor: pointer; }
+  summary:focus-visible { outline: 2px solid #7A5A10; outline-offset: 2px; }
+  pre { max-height: 40vh; overflow: auto; padding: .75rem; border: 1px solid #D5DCD4; background: #FBFCFA;
+        font: 400 .8125rem/1.5 "Cascadia Mono", Consolas, monospace; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<main>
+  <p id="text" role="status">Starting…</p>
+  <details id="details" hidden><summary>Details</summary><pre id="log"></pre></details>
+</main>
+<script>
+  function showProblem(text, log) {
+    document.getElementById("text").textContent = text;
+    document.getElementById("log").textContent = log;
+    document.getElementById("details").hidden = !log;
+  }
+</script>
+</body>
+</html>
