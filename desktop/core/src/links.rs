@@ -13,7 +13,9 @@ pub fn is_server_page(url: &Url, port: Option<u16>) -> bool {
 }
 
 pub fn decide(url: &Url, port: Option<u16>) -> LinkAction {
-    let start_page = url.scheme() == "http" && url.host_str() == Some("tauri.localhost");
+    // Once the server runs, "Back" must not lead to the start page: it would wait there for ever.
+    let start_page =
+        port.is_none() && url.scheme() == "http" && url.host_str() == Some("tauri.localhost");
     if start_page || is_server_page(url, port) {
         LinkAction::Stay
     } else if url.scheme() == "https" {

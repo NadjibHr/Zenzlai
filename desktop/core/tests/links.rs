@@ -6,13 +6,16 @@ fn decided(url: &str, port: Option<u16>) -> LinkAction {
 
 #[test]
 fn own_pages_stay() {
-    for url in [
-        "http://127.0.0.1:8791/",
-        "blob:http://127.0.0.1:8791/1-2",
-        "http://tauri.localhost/index.html",
-    ] {
+    for url in ["http://127.0.0.1:8791/", "blob:http://127.0.0.1:8791/1-2"] {
         assert_eq!(decided(url, Some(8791)), Stay, "{url}");
     }
+}
+
+#[test]
+fn the_start_page_is_only_for_the_start() {
+    let url = "http://tauri.localhost/index.html";
+    assert_eq!(decided(url, None), Stay);
+    assert_eq!(decided(url, Some(8791)), Block);
 }
 
 #[test]

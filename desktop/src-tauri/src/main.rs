@@ -61,6 +61,7 @@ fn open_window(app: &AppHandle, home: &Path) -> tauri::Result<()> {
         .title("Zenzlai")
         .inner_size(1280.0, 860.0)
         .min_inner_size(900.0, 600.0)
+        .zoom_hotkeys_enabled(true)
         .data_directory(home.join("state").join("window"))
         .on_navigation(move |url| follow(&links, url))
         .on_new_window(move |url, _| {
@@ -115,13 +116,14 @@ fn follow(app: &AppHandle, url: &Url) -> bool {
     }
 }
 
-/// The start page is shown twice at most: at the start, and again when the server has died.
+/// The start page loads at the start, when the server has died, and when the person refreshes it.
 fn start_page_loaded(window: &WebviewWindow, url: &Url) {
     let app = window.state::<App>();
     let first = app.start_page.lock().unwrap().replace(url.clone()).is_none();
+    let problem = app.problem.lock().unwrap().clone();
     if first {
         start_server(window);
-    } else if let Some(problem) = app.problem.lock().unwrap().take() {
+    } else if let Some(problem) = problem {
         show_problem(window, &problem);
     }
 }
@@ -133,7 +135,7 @@ fn start_server(window: &WebviewWindow) {
         .and_then(|python| Server::start(&python, &app.home, move |event| on_event(&target, event)));
     match result {
         Ok(server) => *app.server.lock().unwrap() = Some(server),
-        Err(text) => show_problem(window, &text),
+        Err(text) => report_problem(window, text),
     }
 }
 
@@ -146,7 +148,7 @@ fn on_event(window: &WebviewWindow, event: ServerEvent) {
                 let _ = window.navigate(url);
             }
         }
-        ServerEvent::Failed(text) => show_problem(window, &text),
+        ServerEvent::Failed(text) => report_problem(window, text),
         ServerEvent::Exited => {
             // Dropping the server also ends a model that it left running.
             drop(app.server.lock().unwrap().take());
@@ -158,6 +160,13 @@ fn on_event(window: &WebviewWindow, event: ServerEvent) {
             }
         }
     }
+}
+
+/// Shows the text now, and again whenever the start page is refreshed.
+fn report_problem(window: &WebviewWindow, text: String) {
+    show_problem(window, &text);
+    let app = window.state::<App>();
+    *app.problem.lock().unwrap() = Some(text);
 }
 
 fn show_problem(window: &WebviewWindow, text: &str) {

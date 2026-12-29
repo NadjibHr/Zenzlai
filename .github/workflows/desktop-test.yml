@@ -6,7 +6,7 @@ on:
     paths: ["desktop/**", ".github/workflows/desktop-test.yml"]
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: desktop-test
@@ -49,21 +49,21 @@ jobs:
         working-directory: desktop
         run: npx --yes @tauri-apps/cli@2.13.1 build --no-bundle 2>&1 | tee -a ../build-log.txt
 
-      # Release files are the only build results that can be read without a GitHub login.
-      - name: Publish the result
+      - name: Collect the result
         if: ${{ !cancelled() }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
         run: |
-          files=(build-log.txt)
-          if [ -f desktop/Cargo.lock ]; then files+=(desktop/Cargo.lock); fi
+          mkdir result
+          cp build-log.txt result/
+          if [ -f desktop/Cargo.lock ]; then cp desktop/Cargo.lock result/; fi
           if [ "${{ job.status }}" = success ] && [ -f desktop/target/release/Zenzlai.exe ]; then
-            files+=(desktop/target/release/Zenzlai.exe)
+            cp desktop/target/release/Zenzlai.exe result/
           fi
-          gh release delete desktop-test --yes --cleanup-tag || true
-          gh release create desktop-test --prerelease --target "$GITHUB_SHA" --title "Desktop test build" \
-            --notes "Automatic test build of the desktop window. For testing only." "${files[@]}"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: result
+          path: result/
 
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: ${{ !cancelled() }}
@@ -72,3 +72,27 @@ jobs:
             ~/.cargo/registry
             desktop/target
           key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  # On its own machine, so that no package used by the build can reach the right to change the project.
+  publish:
+    needs: windows
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: result
+          path: result
+
+      # Release files are the only build results that can be read without a GitHub login.
+      - name: Publish the result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release delete desktop-test --yes --cleanup-tag || true
+          gh release create desktop-test --prerelease --target "$GITHUB_SHA" --title "Desktop test build" \
+            --notes "Automatic test build of the desktop window. For testing only." result/*
