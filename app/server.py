@@ -289,7 +289,7 @@ def busy_state():
             return "testing"
     except Exception:
         pass
-    if any(j.get("state") in ("queued", "running") for j in download_jobs()):
+    if any(j.get("state") == "running" for j in download_jobs()):
         return "downloading"
     return None
 
@@ -301,6 +301,14 @@ def refuse_while_busy(then):
         raise ApiError("Optimising is running. Wait for it to finish, or cancel it, " + then, 409)
     if b == "testing":
         raise ApiError("A quality test is running. Wait for it to finish, or stop it, " + then, 409)
+
+
+def downloads_payload():
+    open_jobs = [j for j in download_jobs() if j.get("state") in ("running", "paused")]
+    total = sum(j.get("total_bytes") or 0 for j in open_jobs)
+    done = sum(j.get("done_bytes") or 0 for j in open_jobs)
+    paused = sum(j["state"] == "paused" for j in open_jobs)
+    return {"running": len(open_jobs) - paused, "paused": paused, "percent": min(100, done * 100 // total) if total else 0}
 
 
 def state_payload():
@@ -328,6 +336,8 @@ def state_payload():
         "voice": {"installed": bool(v.get("installed")), "enabled": bool(v.get("enabled", True)), "loaded": chat.is_loaded(),
                   "id": v.get("id")},
         "installed": models,
+        "engine": engine_present(s),
+        "downloads": downloads_payload(),
         "thinking_caps": THINKING_CAPS,
         "busy": busy_state(),
         "warnings": paths.warnings(),
@@ -399,8 +409,16 @@ def setup_root(body):
     except Exception as e:
         note_error(f"settings skeleton not written: {type(e).__name__}: {e}")
     _HW["value"] = None
+    restore_downloads()                               # the folder may be one that Zenzlai used before
     root = data_root() or p
     return {"ok": True, "data_root": str(root), "free_mb": free_mb(root)}
+
+
+def restore_downloads():
+    try:
+        download.restore_jobs()
+    except Exception as e:
+        note_error(f"unfinished downloads not listed: {type(e).__name__}: {e}")
 
 
 def stop_our_model():
@@ -442,14 +460,19 @@ def install(body):
     h = hw()
     todo = [(m, v) for m, v in wanted if ((s.get("models") or {}).get(m) or {}).get("variant_id") != v]
     want_voice = bool(body.get("voice")) and not (s.get("voice") or {}).get("installed") and bool(cat.get("voice"))
-    if (todo or want_voice) and not engine_present(s):
-        job_ids.append(download.start_engine(h.get("backend") or "cpu"))
-    for mid, vid in todo:
-        if runner.running() == mid:                              # a new version replaces the files in use
-            stop_our_model()
-        job_ids.append(download.start_model(mid, vid))
-    if want_voice:
-        job_ids.append(download.start_voice(recommend.voice_choice(cat, h)))
+    try:
+        for mid, vid in todo:                                    # all of them first: nothing starts when one is refused
+            download.check_free("model", f"{mid}/{vid}")
+        if (wanted or want_voice or s.get("models")) and not engine_present(s):     # also when only the engine failed
+            job_ids.append(download.start_engine(h.get("backend") or "cpu"))
+        for mid, vid in todo:
+            if runner.running() == mid:                          # a new version replaces the files in use
+                stop_our_model()
+            job_ids.append(download.start_model(mid, vid))
+        if want_voice:
+            job_ids.append(download.start_voice(recommend.voice_choice(cat, h)))
+    except download.DownloadError as e:                          # another version of the same model is not finished
+        raise ApiError(str(e), 409)
     return {"job_ids": job_ids}
 
 
@@ -494,6 +517,18 @@ def cancel_job(job_id):
     else:
         download.cancel(job_id)
     return {"ok": True}
+
+
+def pause_job(job_id):
+    return {"ok": download.pause(job_id)}
+
+
+def resume_job(job_id):
+    refuse_while_busy("before going on with the download.")
+    try:
+        return {"ok": download.resume(job_id)}
+    except download.DownloadError as e:
+        raise ApiError(str(e), 409)
 
 
 def start_quiz(body):
@@ -917,6 +952,10 @@ class Handler(BaseHTTPRequestHandler):
                 out = install(body)
             elif path == "/api/jobs/cancel":
                 out = cancel_job(body.get("job_id"))
+            elif path == "/api/jobs/pause":
+                out = pause_job(body.get("job_id"))
+            elif path == "/api/jobs/resume":
+                out = resume_job(body.get("job_id"))
             elif path == "/api/tune":
                 out = start_tune(body)
             elif path == "/api/quiz":
@@ -1151,6 +1190,7 @@ def desktop_main(port=None):
 
 
 def serve(srv):
+    restore_downloads()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

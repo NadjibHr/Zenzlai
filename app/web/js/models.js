@@ -66,6 +66,7 @@
       h("div", { class: "spacer" },
         h("button", { class: "btn quiet", type: "button", onclick: reportProblem, title: "Saves the report file, then opens the Zenzlai problems page on GitHub in your browser. Nothing is sent unless you post it there." }, "Report a problem"),
         h("button", { class: "btn", type: "button", onclick: exportReport, title: "Saves a text file about this computer and your settings. It never contains your conversations." }, "Export report"))));
+    b.append(h("section", { id: "mvDownloads", "aria-label": "Downloads" }));
     b.append(h("section", { id: "mvProgress", "aria-label": "Work in progress" }));
     b.append(h("section", { id: "mvPrompts", "aria-label": "Optimise new models", "aria-live": "polite" }));
     b.append(h("section", { id: "mvInstalled", "aria-label": "Installed models" }));
@@ -360,9 +361,28 @@
     if (had) { const again = el.querySelector(`[data-k="${had}"]`); if (again) again.focus(); }
   }
 
+  function downloads() { return LA.jobs.filter((j) => j.kind !== "tune" && j.kind !== "quiz" && (["running", "paused", "error"].includes(j.state) || M.ids.includes(j.id))); }
+  function failedModels() {                                            // a forgotten custom model cannot be retried
+    const known = (id) => !M.catalog || M.catalog.models.some((x) => x.id === id);
+    return downloads().filter((j) => j.state === "error" && j.kind === "model" && known(String(j.target || "").split("/")[0]));
+  }
+  async function tryAgain() {
+    try {
+      const r = await LA.api("/api/install", { models: failedModels().map((j) => { const [model_id, variant_id] = j.target.split("/"); return { model_id, variant_id }; }) });
+      M.ids = M.ids.concat(r.job_ids || []);
+    } catch (e) { LA.toast(e.message, true); }
+    LA.kick();
+  }
+  function renderDownloads() {
+    const el = LA.$("mvDownloads"), jobs = downloads();
+    if (!jobs.length) { LA.clear(el); return; }
+    if (!el.firstChild) el.append(h("h2", { class: "sec-title", text: "Downloads" }), h("div", { class: "dls" }), h("div", { class: "row-actions" }, h("button", { class: "btn small", type: "button", onclick: tryAgain }, "Try the failed download again")));
+    LA.Catalog.jobList(el.children[1], jobs, M.catalog && M.catalog.models, (j) => { if (!M.ids.includes(j.id)) M.ids.push(j.id); });     // from now on it belongs to this page: stays in the list, and is offered for optimising when done
+    el.children[2].hidden = !failedModels().length;
+  }
+
   function renderProgress() {
     const el = LA.$("mvProgress"); if (!el) return;
-    const jobs = LA.jobs.filter((j) => j.kind !== "tune" && j.kind !== "quiz" && (j.state === "queued" || j.state === "running" || j.state === "error" || M.ids.includes(j.id)));
     const tj = LA.jobs.filter((j) => j.kind === "tune").slice(-1)[0];
     const showTune = tj && (tj.state === "running" || tj.id === M.tuneId);
     const qj = LA.jobs.filter((j) => j.kind === "quiz").slice(-1)[0];
@@ -373,27 +393,16 @@
       el.append(h("div", { class: "sec-title", text: "Quality test" }), quizPanel(qj));
       if (focused) { const again = el.querySelector(`[data-k="${focused}"]`); if (again) again.focus(); }
     }
-    if (!jobs.length && !showTune) return;
+    if (!showTune) return;
     el.append(h("div", { class: "sec-title", text: "In progress" }));
     const list = h("div", { class: "jobs" });
-    jobs.forEach((j) => list.append(LA.Catalog.jobRow(j, M.catalog && M.catalog.models, { onCancel: (x) => LA.api("/api/jobs/cancel", { job_id: x.id }).then(LA.kick).catch((e) => LA.toast(e.message, true)) })));
-    if (showTune) {
-      const m = LA.model(tj.model_id) || { model_id: tj.model_id, name: LA.name(tj.model_id), tuned: false };
-      const panel = LA.Catalog.tunePanel(m, tj, { trials: tj.trials });
-      if (tj.state === "running") panel.append(h("div", { class: "row-actions" }, h("button", { class: "btn small danger", type: "button", onclick: () => LA.api("/api/jobs/cancel", { job_id: tj.id }).then(LA.kick) }, "Stop optimising")));
-      else if (tj.state === "cancelled") panel.append(h("p", { class: "tune-msg", text: "Optimising was cancelled. Models keep their previous settings." }));
-      else if (tj.state === "error") panel.append(h("p", { class: "tune-msg", text: "Optimising stopped: " + (tj.error || "an error occurred") + " Models keep their previous settings." }));
-      list.append(panel);
-    }
+    const m = LA.model(tj.model_id) || { model_id: tj.model_id, name: LA.name(tj.model_id), tuned: false };
+    const panel = LA.Catalog.tunePanel(m, tj, { trials: tj.trials });
+    if (tj.state === "running") panel.append(h("div", { class: "row-actions" }, h("button", { class: "btn small danger", type: "button", onclick: () => LA.api("/api/jobs/cancel", { job_id: tj.id }).then(LA.kick) }, "Stop optimising")));
+    else if (tj.state === "cancelled") panel.append(h("p", { class: "tune-msg", text: "Optimising was cancelled. Models keep their previous settings." }));
+    else if (tj.state === "error") panel.append(h("p", { class: "tune-msg", text: "Optimising stopped: " + (tj.error || "an error occurred") + " Models keep their previous settings." }));
+    list.append(panel);
     el.append(list);
-    const known = (id) => !M.catalog || M.catalog.models.some((x) => x.id === id);   // a forgotten custom model cannot be retried
-    const bad = jobs.filter((j) => j.state === "error" && j.kind === "model" && known(String(j.target || "").split("/")[0]));
-    if (bad.length) el.append(h("div", { class: "row-actions" }, h("button", { class: "btn small", type: "button", onclick: async () => {
-      try {
-        const r = await LA.api("/api/install", { models: bad.map((j) => { const [model_id, variant_id] = j.target.split("/"); return { model_id, variant_id }; }) });
-        M.ids = M.ids.concat(r.job_ids || []); LA.kick();
-      } catch (e) { LA.toast(e.message, true); }
-    } }, "Try the failed download again")));
   }
 
   function quizChooser(m, busy) {
@@ -552,7 +561,7 @@
   LA.models.hide = function () { LA.needJobs = false; };
   LA.models.onState = function () {
     if (!M.built || !LA.state) return;
-    watchDownloads(); renderProgress(); renderPrompts(); renderInstalled(); LA.models.renderComputer();
+    watchDownloads(); renderDownloads(); renderProgress(); renderPrompts(); renderInstalled(); LA.models.renderComputer();
     const sig = LA.state.installed.map((m) => m.model_id + ":" + m.variant_id).join("|") + "|" + LA.state.voice.installed;
     // rebuilding the list would wipe a choice in progress and move the page: wait until nothing is chosen
     const chosen = M.cat ? M.cat.getSelection() : { models: [], voice: false };

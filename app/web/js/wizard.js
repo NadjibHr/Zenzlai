@@ -45,7 +45,7 @@
       try { W.jobIds = JSON.parse(LA.store.get("la.wz.jobs", true) || "[]"); W.selection = JSON.parse(LA.store.get("la.wz.sel", true) || "null"); } catch { W.jobIds = []; }
       if (!st.data_root) n = 0;
       else if (st.busy === "tuning") n = 3;
-      else if (st.busy === "downloading") n = 2;
+      else if (st.busy === "downloading" || (st.downloads && st.downloads.paused) || (st.installed.length && st.engine === false)) n = 2;
       else if (isNaN(n)) n = st.installed.length ? 3 : 1;
       else if (n >= 2 && !st.installed.length) n = 1;
       W.go(Math.max(0, Math.min(4, n)));
@@ -151,27 +151,28 @@
 
   /* ================= 3. Download ================= */
   function myJobs() {
-    const dl = LA.jobs.filter((j) => j.kind !== "tune");
-    return W.jobIds.length ? dl.filter((j) => W.jobIds.includes(j.id)) : dl;
+    const dl = LA.jobs.filter((j) => j.kind !== "tune" && j.kind !== "quiz");
+    return W.jobIds.length ? dl.filter((j) => W.jobIds.includes(j.id) || j.state === "running" || j.state === "paused") : dl;     // after a restart the ids are new
   }
   function stepDownload(b) {
-    b.append(head("Downloading", "Models are downloaded from the internet. This can take a while for large ones. You can leave this window open and do something else; if the connection drops, the download resumes where it stopped."));
-    b.append(h("div", { class: "jobs", id: "dlJobs" }), h("div", { id: "dlFoot", class: "row-actions" }));
+    b.append(head("Downloading", "Models are downloaded from the internet. This can take a while for large ones. You can leave this window open and do something else; if the connection drops, the download resumes where it stopped. If you close Zenzlai, what is downloaded is kept, and the downloads wait here, paused."));
+    W.foot = "";
+    b.append(h("div", { class: "dls", id: "dlJobs", "aria-live": "off" }), h("div", { id: "dlFoot", class: "row-actions" }));
     loadCatalog().then(renderDownload, renderDownload);
     renderDownload();
   }
   function toOptimise() { W.fromDownload = true; W.go(3); }       // only this way in starts optimising by itself
   function retry() {
-    const sel = W.selection || { models: [], voice: false };
-    LA.api("/api/install", sel).then((r) => {
+    const sel = W.selection || { models: [], voice: false }, paused = myJobs().filter((j) => j.state === "paused").map((j) => j.kind === "voice" ? "voice" : j.target);
+    LA.api("/api/install", { models: (sel.models || []).filter((x) => !paused.includes(x.model_id + "/" + x.variant_id)), voice: !!sel.voice && !paused.includes("voice") }).then((r) => {
       W.jobIds = r.job_ids || []; LA.store.set("la.wz.jobs", JSON.stringify(W.jobIds), true); LA.kick();
     }).catch((e) => LA.toast(e.message, true));
   }
   /* Job ids live in this tab, jobs live in the server's memory. After a restart a chosen item may be missing
      and its job unknown: count it as not finished, never as success. Only judged once fresh job lists have arrived. */
   function lostChoices(jobs) {
-    const sel = W.selection;
-    if (!sel || W.ticks < 2) return 0;
+    const sel = W.selection || {};
+    if (W.ticks < 2) return 0;
     const known = (kind, target) => jobs.some((j) => j.kind === kind && (target === null || j.target === target));
     let n = 0;
     (sel.models || []).forEach((x) => {
@@ -179,31 +180,41 @@
       if (!have && !known("model", x.model_id + "/" + x.variant_id)) n++;
     });
     if (sel.voice && !LA.state.voice.installed && !known("voice", null)) n++;
+    if (LA.state.engine === false && (LA.state.installed.length || (sel.models || []).length) && !known("engine", null)) n++;
     return n;
   }
   function renderDownload() {
     const list = LA.$("dlJobs"), foot = LA.$("dlFoot");
     if (!list || W.step !== 2) return;
-    const jobs = myJobs(), models = W.catalog && W.catalog.models;
-    LA.clear(list); LA.clear(foot);
-    const active = jobs.some((j) => j.state === "queued" || j.state === "running");
-    const failed = jobs.filter((j) => j.state === "error" || j.state === "cancelled");
-    const lost = lostChoices(jobs);
-    jobs.forEach((j) => list.append(LA.Catalog.jobRow(j, models, { onCancel: (x) => LA.api("/api/jobs/cancel", { job_id: x.id }).then(LA.kick).catch((e) => LA.toast(e.message, true)) })));
-    if (!jobs.length) {
-      list.append(h("div", { class: "empty-state" }, h("p", { text: LA.state.installed.length ? "Everything you chose is already installed." : "No downloads are running." }),
+    const jobs = myJobs(), count = (...states) => jobs.filter((j) => states.includes(j.state)).length;
+    const active = count("running"), paused = count("paused"), failed = count("error", "cancelled") + lostChoices(jobs);
+    const have = LA.state.installed.length, noEngine = LA.state.engine === false;
+    if (jobs.length) LA.Catalog.jobList(list, jobs, W.catalog && W.catalog.models);
+    else if (!list.querySelector(".empty-state")) {
+      LA.clear(list).append(h("div", { class: "empty-state" }, h("p", { text: have && noEngine ? "The AI engine is missing. Models cannot run without it." : have ? "Everything you chose is already installed." : "No downloads are running." }),
         h("button", { class: "btn", type: "button", onclick: () => W.go(1) }, "Choose models")));
     }
+    const look = JSON.stringify([!!active, paused, failed, jobs.length, have, noEngine]);
+    if (look === W.foot) return;                                      // built again every second, a button would lose the keyboard
+    W.foot = look;
+    LA.clear(foot);
+    if (active || paused || failed) { clearTimeout(W.autoTimer); W.autoTimer = 0; }
+    const waiting = paused ? h("p", { class: "note", text: `${paused} download${paused > 1 ? "s are" : " is"} paused. Press play to go on, or cancel ${paused > 1 ? "them" : "it"}.` }) : null;
+    const goOn = have ? h("button", { class: "btn quiet", type: "button", disabled: noEngine, onclick: toOptimise }, noEngine ? "Waiting for the engine" : "Continue with what is installed") : null;
     if (active) {
       foot.append(h("span", { class: "note", text: "Downloading… keep this window open." }));
-    } else if (failed.length || lost) {
-      const n = failed.length + lost;
-      foot.append(h("p", { class: "note bad", text: `${n} download${n > 1 ? "s" : ""} did not finish. Check your internet connection, then try again.` }));
+      if (waiting) foot.append(waiting);
+    } else if (failed) {
+      foot.append(h("p", { class: "note bad", text: `${failed} download${failed > 1 ? "s" : ""} did not finish. Check your internet connection, then try again.` }));
+      if (waiting) foot.append(waiting);
       const row = h("div", { class: "row-actions" }, h("button", { class: "btn primary", type: "button", onclick: retry }, "Try again"),
         h("button", { class: "btn", type: "button", onclick: () => W.go(1) }, "Back to models"));
-      if (LA.state.installed.length) row.append(h("button", { class: "btn quiet", type: "button", onclick: toOptimise }, "Continue with what is installed"));
+      if (goOn) row.append(goOn);
       foot.append(row);
-    } else if (jobs.length || LA.state.installed.length) {
+    } else if (paused) {
+      foot.append(waiting, h("span", { class: "spacer" }), h("button", { class: "btn", type: "button", onclick: () => W.go(1) }, "Back to models"));
+      if (goOn) foot.append(goOn);
+    } else if (jobs.length || have) {
       foot.append(h("span", { class: "note good", text: "All downloads finished." }), h("span", { class: "spacer" }),
         h("button", { class: "btn primary", type: "button", onclick: toOptimise }, "Continue"));
       if (!W.autoTimer && jobs.length) W.autoTimer = setTimeout(() => { if (W.step === 2) toOptimise(); }, 2500);

@@ -295,38 +295,67 @@
     const [mid, vid] = String(j.target || "").split("/");
     const m = models && models.find((x) => x.id === mid);
     const v = m && m.variants.find((x) => x.id === vid);
-    return [m ? m.name : mid, v ? v.quant : vid || ""];
+    return [m ? m.name : mid, v ? v.quant : vid || "", m || {}];
   }
-  function jobRow(j, models, opts) {
-    opts = opts || {};
-    const [name, sub] = jobLabel(j, models);
-    const pct = j.total_bytes ? Math.min(100, (j.done_bytes / j.total_bytes) * 100) : (j.state === "done" ? 100 : 0);
-    const finishing = j.total_bytes && j.done_bytes >= j.total_bytes;
-    const stalled = j.state === "running" && !finishing && (j.idle_s || 0) >= STALL_AFTER_S;
-    const word = stalled ? "Waiting for the server"
-      : ({ queued: "Waiting", running: "Downloading", done: "Done", error: "Failed", cancelled: "Cancelled" }[j.state] || j.state);
-    const bits = [];
-    if (j.state === "running") {
-      if (j.file && j.kind === "engine" && !j.total_bytes) bits.push(j.file);
-      if (j.total_bytes) bits.push(`${F.gb(j.done_bytes)} of ${F.gb(j.total_bytes)}`);
-      if (stalled) bits.push("The download server is slow to answer. This is common with big files: it carries on by itself and nothing is lost. You do not need to do anything.");
-      else {
-        if (j.speed_bps) bits.push(F.speed(j.speed_bps));
-        if (j.speed_bps && j.total_bytes) bits.push(F.eta((j.total_bytes - j.done_bytes) / j.speed_bps));
-      }
-      if (finishing) bits.push("Finishing up");
-    } else if (j.state === "queued") bits.push("Starts when the download before it has finished.");
-    else if (j.state === "done" && j.total_bytes) bits.push(F.gb(j.total_bytes));
-    else if (j.state === "cancelled") bits.push("You cancelled this download. If you choose it again, it starts again from the beginning.");
-    const meta = h("div", { class: "job-meta" }, bits.join(" · "));
-    if (j.state === "error") meta.append(h("span", { class: "bad", text: String(j.error || "").trim() || "The download failed." }),
-      h("span", { class: "tech", text: "It stopped before the end. When you try again, it resumes where it stopped." }));
-    const cancel = (j.state === "running" || j.state === "queued") && opts.onCancel
-      ? h("button", { class: "btn small danger", type: "button", onclick: () => opts.onCancel(j) }, "Cancel") : null;
-    const bar = h("div", { class: "track", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(Math.round(pct)), "aria-label": name + " download" }, h("i", { style: { width: pct.toFixed(1) + "%" } }));
-    return h("div", { class: "job st-" + j.state + (stalled ? " stalled" : "") },
-      h("div", { class: "job-name" }, name, sub ? h("small", { text: sub }) : null, h("span", { class: "state-word", text: word })),
-      cancel || h("span"), bar, meta);
+  function jobState(j) {
+    const finishing = j.state === "running" && j.total_bytes > 0 && j.done_bytes >= j.total_bytes;
+    return { finishing, stalled: j.state === "running" && !finishing && j.can_pause !== false && (j.idle_s || 0) >= STALL_AFTER_S };
+  }
+  function jobWord(j, s) {
+    if (j.state !== "running") return { paused: "Paused", done: "Done", error: "Failed", cancelled: "Cancelled" }[j.state] || j.state;
+    if (j.can_pause === false) return j.file || "Finishing up";                    // the engine is being unpacked
+    if (s.finishing) return "Finishing up";
+    return s.stalled ? "Waiting for the server" : (j.speed_bps && j.total_bytes && F.eta((j.total_bytes - j.done_bytes) / j.speed_bps)) || "Downloading";
+  }
+  function jobText(j, s) {
+    const size = j.total_bytes ? `${F.gb(j.done_bytes)} of ${F.gb(j.total_bytes)}` : "";
+    if (j.state === "running") return [size, s.stalled ? "The download server is slow to answer. This is common with big files: it carries on by itself and nothing is lost. You do not need to do anything."
+      : s.finishing ? "" : F.speed(j.speed_bps)].filter(Boolean).join(" · ");
+    if (j.state === "paused") return [size, "What is downloaded is kept. Press play to go on."].filter(Boolean).join(" · ");
+    if (j.state === "cancelled") return "You cancelled this download. If you choose it again, it starts again from the beginning.";
+    return j.state === "done" && j.total_bytes ? F.gb(j.total_bytes) : "";
+  }
+  /* One download. onAct(j) runs before its state is changed from here. */
+  function jobRow(j, models, onAct) {
+    const [name, sub, m] = jobLabel(j, models), s = jobState(j);
+    const act = async (what) => {
+      if (onAct) onAct(j);
+      try { await LA.api("/api/jobs/" + what, { job_id: j.id }); } catch (e) { LA.toast(e.message, true); }
+      LA.kick();
+    };
+    const button = (icon, word, what, key) => h("button", { class: "icon-btn", type: "button", "data-k": key, "aria-label": word + " " + name, title: word, onclick: () => act(what) }, LA.icon(icon));
+    const word = h("span", { class: "state-word" }), text = h("p", { class: "dl-text" }), fill = h("i");
+    const bar = h("div", { class: "track", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-label": name + " download" }, fill);
+    const row = h("div", { class: "dl st-" + j.state + (s.stalled ? " stalled" : "") + (m ? " of-model" : ""), style: m ? "--h:" + LA.hue(m) : null, "data-id": j.id, tabindex: "-1", role: "group", "aria-label": name },
+      m ? LA.sign(m, 44) : h("span", { class: "dl-sign" }, LA.icon(j.kind === "voice" ? "mic" : "gear")),
+      h("div", { class: "dl-main" },
+        h("div", { class: "dl-top" }, h("span", { class: "job-name" }, name, sub ? h("small", { text: sub }) : null), word), bar, text,
+        j.state === "error" ? h("p", { class: "dl-text" }, h("span", { class: "bad", text: String(j.error || "").trim() || "The download failed." }), " It stopped before the end. When you try again, it resumes where it stopped.") : null),
+      h("div", { class: "dl-acts" },
+        j.state === "paused" ? button("play", "Continue", "resume", "go") : j.state === "running" && j.can_pause !== false ? button("pause", "Pause", "pause", "go") : null,
+        j.state === "paused" || j.state === "error" || (j.state === "running" && j.can_pause !== false) ? button("x", "Cancel", "cancel", "x") : null));
+    row.paint = (x) => {
+      const now = jobState(x), pct = x.total_bytes ? Math.min(100, (x.done_bytes / x.total_bytes) * 100) : x.state === "done" ? 100 : 0;
+      word.textContent = jobWord(x, now); text.textContent = jobText(x, now); text.hidden = !text.textContent;
+      fill.style.width = pct.toFixed(1) + "%"; bar.setAttribute("aria-valuenow", String(Math.round(pct)));
+    };
+    row.paint(j);
+    return row;
+  }
+  /* The rows of all downloads. A row is built again only when it changes its look: a press or a tooltip survives the poll. */
+  function jobList(list, jobs, models, onAct) {
+    const at = list.contains(document.activeElement) ? document.activeElement : null, rowAt = at && at.closest(".dl"), rows = {};
+    [...list.children].forEach((r) => { if (jobs.some((j) => j.id === r.dataset.id)) rows[r.dataset.id] = r; else r.remove(); });
+    jobs.forEach((j) => {
+      const s = jobState(j), old = rows[j.id], look = JSON.stringify([j.state, j.can_pause, s.stalled, j.error, jobLabel(j, models)]);
+      if (old && old.look === look) { old.paint(j); return; }
+      const row = jobRow(j, models, onAct); row.look = look;
+      if (old) { old.before(row); old.remove(); } else list.append(row);
+    });
+    if (rowAt && !list.contains(document.activeElement)) {
+      const row = list.querySelector(`[data-id="${rowAt.dataset.id}"]`);
+      if (row) ((at.dataset.k && row.querySelector(`[data-k="${at.dataset.k}"]`)) || row).focus();
+    }
   }
 
   /* ---------- tune (optimise) panel for one model ---------- */
@@ -366,5 +395,5 @@
     return wrap;
   }
 
-  LA.Catalog = { mount, jobRow, tunePanel, resultText, resultTitle };
+  LA.Catalog = { mount, jobList, tunePanel, resultText, resultTitle };
 })();

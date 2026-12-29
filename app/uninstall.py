@@ -4,7 +4,7 @@ Removes what installing Zenzlai put on this computer:
   - in the data folder: settings.json, custom_models.json, environments.json
     (never the folders chosen for environments), and inside engine,
     models, voice and logs only the entries Zenzlai itself creates there (the
-    models recorded in its settings, its engine and voice folders, its log
+    models recorded in its settings, also unfinished downloads, its engine and voice folders, its log
     files). Each of those four folders, and then the data folder itself, is
     removed only when nothing else is left in it. Anything else stays and is
     listed. Without readable settings, a folder is emptied only when everything
@@ -385,7 +385,7 @@ def known_entries(data_root, package_dir):
     """What Zenzlai creates inside engine/models/voice/logs, and whether settings.json was readable.
 
     Returns ({folder: set of entry names}, settings_ok). Models come only from settings.json (the
-    folders of the recorded model files) and custom_models.json; voices from the catalogue and the
+    folders of the recorded model files and of unfinished downloads) and custom_models.json; voices from the catalogue and the
     settings; engine and log names are fixed by the program."""
     root = Path(data_root)
     settings, ok = _read_json(root / "settings.json")
@@ -401,6 +401,12 @@ def known_entries(data_root, package_dir):
                     name = _models_folder(entry.get(k))
                     if name:
                         known["models"].add(name)
+    downloads = settings.get("downloads")
+    for d in downloads if isinstance(downloads, list) else []:
+        if isinstance(d, dict) and d.get("kind") == "model" and isinstance(d.get("target"), str):
+            name, _, version = d["target"].partition("/")
+            if _plain_name(name) and _plain_name(version):
+                known["models"].add(name)
     custom, _ = _read_json(root / "custom_models.json")
     if isinstance(custom, dict) and isinstance(custom.get("models"), list):
         for m in custom["models"]:

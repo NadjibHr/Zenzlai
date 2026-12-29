@@ -1,15 +1,19 @@
 """Background downloads: engine, models and voice files.
 
-One download runs at a time (a single worker thread takes jobs from a queue),
-so progress stays readable. Files are written to "<name>.part" and resumed with
+Every download has its own thread, so all of them run at once; each can be paused,
+continued and cancelled. Files are written to "<name>.part" and resumed with
 an HTTP Range request when a transfer was interrupted. Sizes are checked
 against the catalogue. Engine archives (.zip or .tar.gz) are unpacked into
 engine/<backend>/ so that llama-server sits at the top of that folder.
+
+settings["downloads"] lists what is not finished. At the next start restore_jobs()
+shows those as paused; none of them starts by itself.
+
+Locks: _LOCK guards the jobs, paths.SETTINGS_LOCK the settings file. They are never held together.
 """
 
 import json
 import os
-import queue
 import shutil
 import socket
 import ssl
@@ -37,8 +41,6 @@ DISK_MARGIN = 512 * 1024 * 1024    # keep this much free after a download
 _LOCK = threading.RLock()
 _JOBS: dict[str, dict] = {}
 _ORDER: list[str] = []
-_QUEUE: "queue.Queue[str]" = queue.Queue()
-_WORKER: threading.Thread | None = None
 _CATALOG_OVERRIDE: dict | None = None
 
 
@@ -47,6 +49,10 @@ class DownloadError(Exception):
 
 
 class Cancelled(Exception):
+    pass
+
+
+class Paused(Exception):
     pass
 
 
@@ -104,10 +110,14 @@ def _local_name(file: str) -> str:
 def _public(job: dict) -> dict:
     out = {k: job[k] for k in ("id", "kind", "target", "state", "file", "done_bytes",
                                "total_bytes", "speed_bps", "error")}
+    running = job["state"] == "running"
+    if not running:
+        out["speed_bps"] = 0
+    out["can_pause"] = running and job.get("can_pause", True)
     # Seconds since the last byte arrived, so the interface can say "waiting for the server"
     # instead of showing a frozen bar.
     tick = job.get("_tick")
-    out["idle_s"] = int(time.monotonic() - tick) if job["state"] == "running" and tick else 0
+    out["idle_s"] = int(time.monotonic() - tick) if running and tick else 0
     return out
 
 
@@ -122,66 +132,221 @@ def all_jobs() -> list:
         return [_public(_JOBS[j]) for j in _ORDER]
 
 
-def cancel(job_id: str) -> bool:
+def busy() -> bool:
+    with _LOCK:
+        return any(_JOBS[j]["state"] == "running" for j in _ORDER)
+
+
+def pause(job_id: str) -> bool:
+    """The job counts as paused at once. Its thread may still wait for the server for up to TIMEOUT seconds ("_alive")."""
     with _LOCK:
         job = _JOBS.get(job_id)
-        if not job or job["state"] in ("done", "error", "cancelled"):
+        if not job or job["state"] != "running" or not job["can_pause"] or job["_cancel"].is_set():
             return False
-        job["_cancel"].set()
-        if job["state"] == "queued":
-            job["state"] = "cancelled"
+        job["_pause"].set()
+        job["state"] = "paused"
         return True
 
 
-def busy() -> bool:
+def resume(job_id: str) -> bool:
+    """Raises DownloadError when another version of the same model is in the way."""
     with _LOCK:
-        return any(_JOBS[j]["state"] in ("queued", "running") for j in _ORDER)
+        job = _JOBS.get(job_id)
+        if not job or job["state"] != "paused" or job["_cancel"].is_set():
+            return False
+        check_free(job["kind"], job["target"])
+        job["_pause"].clear()
+        job.update(state="running", speed_bps=0, _tick=time.monotonic())
+        if not job["_alive"]:                       # else its thread has not stopped yet, and simply goes on
+            job["_alive"] = True
+            _start(job)
+        return True
 
 
-def _new_job(kind: str, target: str, run) -> str:
-    global _WORKER
+def cancel(job_id: str) -> bool:
+    """Also for a failed download: it would come back at the next start, and its .part files would stay."""
     with _LOCK:
-        for jid in _ORDER:  # same thing already waiting or running: reuse it
+        job = _JOBS.get(job_id)
+        if not job or job["state"] in ("done", "cancelled"):
+            return False
+        job["_cancel"].set()
+        if job["_alive"]:                           # its own thread stops, then deletes the .part files
+            return True
+        job.update(state="paused", _alive=True)     # not "error": a new try must not start while the files are being deleted
+    _settle(job, "cancelled", None)
+    return True
+
+
+def _slot(kind: str, target: str) -> tuple:
+    """What only one download at a time may write to: the folder of a model, the engine."""
+    return kind, target.split("/")[0] if kind == "model" else "" if kind == "engine" else target
+
+
+def check_free(kind: str, target: str) -> None:
+    """Two versions of one model share its folder and its picture file, and the first to finish deletes the other's files."""
+    with _LOCK:
+        for jid in _ORDER:
             j = _JOBS[jid]
-            if j["kind"] == kind and j["target"] == target and j["state"] in ("queued", "running"):
-                return jid
-        jid = uuid.uuid4().hex[:12]
-        _JOBS[jid] = {"id": jid, "kind": kind, "target": target, "state": "queued",
-                      "file": None, "done_bytes": 0, "total_bytes": 0, "speed_bps": 0,
-                      "error": None, "_cancel": threading.Event(), "_run": run}
-        _ORDER.append(jid)
-        _QUEUE.put(jid)
-        if _WORKER is None or not _WORKER.is_alive():
-            _WORKER = threading.Thread(target=_worker, name="downloads", daemon=True)
-            _WORKER.start()
-        return jid
+            if j["state"] in ("running", "paused") and j["target"] != target and _slot(j["kind"], j["target"]) == _slot(kind, target):
+                what = "the engine" if kind == "engine" else "this model"
+                raise DownloadError(f"Another version of {what} is {'paused' if j['state'] == 'paused' else 'downloading'}. Cancel it first.")
 
 
-def _worker():
-    while True:
-        jid = _QUEUE.get()
-        with _LOCK:
-            job = _JOBS.get(jid)
-            if not job or job["state"] != "queued":
+def _new_job(kind: str, target: str, run, total: int = 0, parts=(), done: int = 0, start: bool = True) -> str:
+    """parts: the .part files, so that a paused download can be cancelled without its thread.
+    start=False: only list it, as paused (after a restart)."""
+    with _LOCK:
+        for jid in list(_ORDER):
+            j = _JOBS[jid]
+            if j["kind"] != kind or j["target"] != target:
                 continue
-            job["state"] = "running"
-            job["_tick"] = time.monotonic()
+            if j["state"] not in ("running", "paused"):   # an earlier try: the new one takes its place in the list
+                _ORDER.remove(jid)
+                del _JOBS[jid]
+                continue
+            if start and j["_cancel"].is_set():
+                raise DownloadError("This download is still being cancelled. Try again in a moment.")
+            if start:
+                resume(jid)
+            return jid
+        if start:
+            check_free(kind, target)
+        jid = uuid.uuid4().hex[:12]
+        job = {"id": jid, "kind": kind, "target": target, "state": "running" if start else "paused",
+               "file": None, "done_bytes": done, "total_bytes": total, "speed_bps": 0, "error": None, "can_pause": True,
+               "_cancel": threading.Event(), "_pause": threading.Event(), "_run": run, "_parts": parts,
+               "_alive": start, "_room": False, "_tick": time.monotonic()}
+        _JOBS[jid] = job
+        _ORDER.append(jid)
+        if start:
+            _start(job)
+    return jid
+
+
+def _start(job: dict) -> None:
+    threading.Thread(target=_work, args=(job,), name="download", daemon=True).start()
+
+
+def _work(job: dict) -> None:
+    _remember(job["kind"], job["target"])
+    while True:
         try:
+            _set(job, can_pause=True, _room=False)
             job["_run"](job)
             final, error = "done", None
         except Cancelled:
             final, error = "cancelled", None
+        except Paused:
+            final, error = "paused", None
         except DownloadError as e:
             final, error = "error", str(e)
-        except Exception as e:  # never let the worker die
+        except Exception as e:  # a job must always end in a state the page can show
             final, error = "error", f"Unexpected problem: {e}"
-        with _LOCK:
-            job["state"], job["error"], job["speed_bps"] = final, error, 0
+        if _settle(job, final, error):
+            return
+
+
+def _settle(job: dict, final: str, error: str | None) -> bool:
+    """The last step of a job. False: "play" was pressed before the pause took hold, so the job goes on."""
+    with _LOCK:
+        if final in ("paused", "error"):
+            if job["_cancel"].is_set():
+                final, error = "cancelled", None
+            elif job["_pause"].is_set():            # also when the connection failed while it was stopping
+                final, error = "paused", None
+            elif final == "paused":
+                return False
+        if final in ("paused", "error"):
+            job.update(state=final, error=error, _alive=False)
+            return True
+    if final == "cancelled":
+        _delete_parts(job)
+    _forget(job["kind"], job["target"])
+    with _LOCK:                                     # last: from here on the same thing may be started again
+        job.update(state=final, error=error, _alive=False)
+    return True
+
+
+def _delete_parts(job: dict) -> None:
+    with _LOCK:
+        kept = {p for j in _JOBS.values() if j is not job and j["state"] in ("running", "paused") for p in j["_parts"]}
+    for part in job["_parts"]:
+        if part not in kept:                        # two versions of a model can share the picture file
+            try:
+                part.unlink()
+            except OSError:
+                pass
+
+
+# -------------------------------------------- unfinished downloads in the settings
+
+def _drop_entry(s: dict, kind: str, target: str) -> bool:
+    """Takes a finished or cancelled download out of the settings s. Other entries stay, also damaged ones."""
+    entry, old = {"kind": kind, "target": target}, s.get("downloads")
+    if not isinstance(old, list) or entry not in old:
+        return False
+    s["downloads"] = [e for e in old if e != entry]
+    return True
+
+
+def _remember(kind: str, target: str) -> None:
+    try:
+        with paths.SETTINGS_LOCK:
+            s = paths.load_settings()
+            entry = {"kind": kind, "target": target}
+            if not isinstance(s.get("downloads"), list):
+                s["downloads"] = []
+            if entry not in s["downloads"]:
+                s["downloads"].append(entry)
+                paths.save_settings(s)
+    except Exception:                               # no folder yet, or a full drive: the download itself says so
+        pass
+
+
+def _forget(kind: str, target: str) -> None:
+    try:
+        with paths.SETTINGS_LOCK:
+            s = paths.load_settings()
+            if _drop_entry(s, kind, target):
+                paths.save_settings(s)
+    except Exception:                               # it comes back paused at the next start; no reason to call the download failed
+        pass
+
+
+def restore_jobs() -> None:
+    """Lists what was not finished when Zenzlai was closed, as paused. Starts nothing, writes nothing and deletes nothing:
+    an entry that is damaged, or whose model is no longer in the catalogue, is left alone."""
+    s = paths.load_settings()
+    entries = s.get("downloads")
+    for e in entries if isinstance(entries, list) else []:
+        try:
+            kind, target = e["kind"], e["target"]
+            if kind == "model":
+                model_id, variant_id = target.split("/")
+                _model_files(model_id, variant_id)
+                have = (s.get("models") or {}).get(model_id) or {}
+                if have.get("variant_id") != variant_id:      # installed already: once more would undo its optimising
+                    start_model(model_id, variant_id, start=False)
+            elif kind == "engine":
+                _engine_files(target)
+                start_engine(target, start=False)
+            elif kind == "voice":
+                _voice_files(target)
+                start_voice(target, start=False)
+        except Exception:
+            continue
 
 
 def _set(job, **kw):
     with _LOCK:
         job.update(kw)
+
+
+def _check_stop(job) -> None:
+    if job["_cancel"].is_set():
+        raise Cancelled()
+    if job["_pause"].is_set():
+        raise Paused()
 
 
 # ------------------------------------------------------------ transfers
@@ -197,14 +362,20 @@ def _gb(n: int) -> str:
     return f"{n / 1e9:.1f} GB"
 
 
-def _check_space(folder: Path, needed: int) -> None:
-    if needed <= 0:
-        return
-    free = _free_bytes(folder)
-    if free < needed + DISK_MARGIN:
-        raise DownloadError(
-            f"Not enough free disk space: {_gb(needed + DISK_MARGIN)} needed, "
-            f"only {_gb(free)} free on the drive of {folder}. Free some space and try again.")
+def _check_space(job: dict, folder: Path, needed: int) -> None:
+    """Counts what the other running downloads still have to write (they all go to the same data folder).
+    In one step with _room, so that of two that start together the first one gets the space."""
+    with _LOCK:
+        if needed > 0:
+            others = sum(max(0, j["total_bytes"] - j["done_bytes"]) for j in _JOBS.values()
+                         if j is not job and j["state"] == "running" and j["_room"])
+            free = _free_bytes(folder)
+            if free < needed + others + DISK_MARGIN:
+                raise DownloadError(
+                    f"Not enough free disk space: {_gb(needed + others + DISK_MARGIN)} needed"
+                    f"{' together with the other downloads' if others else ''}, "
+                    f"only {_gb(free)} free on the drive of {folder}. Free some space and try again.")
+        job["_room"] = True
 
 
 def _open(url: str, start: int):
@@ -260,12 +431,11 @@ def _fetch(job: dict, url: str, dest: Path, expected: int, base_done: int) -> No
         _set(job, done_bytes=base_done + expected)
         return
     dest.parent.mkdir(parents=True, exist_ok=True)
-    part = dest.with_name(dest.name + ".part")
+    part = _part(dest)
     attempts = 0
     last_size = -1
     while True:
-        if job["_cancel"].is_set():
-            raise Cancelled()
+        _check_stop(job)
         have = part.stat().st_size if part.exists() else 0
         if have > last_size >= 0:
             attempts = 0  # progress since the last try: give the retries back
@@ -275,7 +445,7 @@ def _fetch(job: dict, url: str, dest: Path, expected: int, base_done: int) -> No
             have = 0
         if expected and have == expected:
             break
-        _check_space(dest.parent, (expected - have) if expected else 0)
+        _check_space(job, dest.parent, (expected - have) if expected else 0)
         try:
             try:
                 resp = _open(url, have)
@@ -295,13 +465,12 @@ def _fetch(job: dict, url: str, dest: Path, expected: int, base_done: int) -> No
                 if not expected and total:
                     expected = total
                     _set(job, total_bytes=job["total_bytes"] + total)
-                _check_space(dest.parent, (expected - have) if expected else 0)
+                _check_space(job, dest.parent, (expected - have) if expected else 0)
                 mode = "ab" if have else "wb"
                 t0, b0 = time.monotonic(), have
                 with open(part, mode) as f:
                     while True:
-                        if job["_cancel"].is_set():
-                            raise Cancelled()
+                        _check_stop(job)
                         chunk = resp.read1(CHUNK) if hasattr(resp, "read1") else resp.read(CHUNK)
                         if not chunk:
                             break
@@ -310,13 +479,7 @@ def _fetch(job: dict, url: str, dest: Path, expected: int, base_done: int) -> No
                         dt = time.monotonic() - t0
                         speed = int((have - b0) / dt) if dt > 0.2 else job["speed_bps"]
                         _set(job, done_bytes=base_done + have, speed_bps=speed, _tick=time.monotonic())
-        except Cancelled:
-            try:
-                part.unlink()
-            except OSError:
-                pass
-            raise
-        except DownloadError:
+        except (Cancelled, Paused, DownloadError):
             raise
         except urllib.error.HTTPError as e:
             if e.code >= 500 and attempts < len(RETRY_DELAYS):
@@ -355,17 +518,45 @@ def _fetch(job: dict, url: str, dest: Path, expected: int, base_done: int) -> No
 
 
 def _sleep(job, seconds):
-    if job["_cancel"].wait(seconds):
-        raise Cancelled()
+    end = time.monotonic() + seconds
+    while True:
+        _check_stop(job)
+        left = end - time.monotonic()
+        if left <= 0:
+            return
+        time.sleep(min(left, 0.2))
+
+
+def _on_disk(items: list[tuple[str, Path, int]]) -> int:
+    """Bytes of these files that are here already, complete or as .part."""
+    return sum(size if _size(dest) == size else min(size, _size(_part(dest))) for _, dest, size in items)
+
+
+def _size(f: Path) -> int:
+    try:
+        return f.stat().st_size
+    except OSError:                                 # not there, or renamed by its own thread at this moment
+        return 0
+
+
+def _part(dest: Path) -> Path:
+    return dest.with_name(dest.name + ".part")
+
+
+def _known(files) -> tuple:
+    """(total, parts, done) for _new_job, from a function that names the files. When that fails, the job itself says why."""
+    try:
+        items = files()
+    except DownloadError:
+        return 0, (), 0
+    return sum(s for _, _, s in items), [_part(d) for _, d, _ in items], _on_disk(items)
 
 
 def _fetch_all(job: dict, items: list[tuple[str, Path, int]]) -> None:
-    total = sum(s for _, _, s in items)
-    _set(job, total_bytes=total, done_bytes=0)
-    missing = sum(s for _, d, s in items if not (Path(d).is_file() and Path(d).stat().st_size == s))
-    parts = sum(Path(str(d) + ".part").stat().st_size for _, d, _ in items if Path(str(d) + ".part").exists())
+    total, here = sum(s for _, _, s in items), _on_disk(items)
+    _set(job, total_bytes=total, done_bytes=here, _parts=[_part(d) for _, d, _ in items])
     if items:
-        _check_space(Path(items[0][1]).parent, max(0, missing - parts))
+        _check_space(job, items[0][1].parent, total - here)
     done = 0
     for url, dest, size in items:
         _set(job, file=Path(dest).name)
@@ -485,29 +676,33 @@ def install_archives(archives: list[Path], dest: Path) -> None:
     shutil.rmtree(staging, ignore_errors=True)
 
 
-def start_engine(backend: str) -> str:
+def _engine_files(backend: str) -> tuple:
+    engine = load_catalog().get("engine") or {}
+    assets = (engine.get("assets") or {}).get(backend)
+    if not assets:
+        raise DownloadError(f"No engine is available for '{backend}' in the download list.")
+    root = _root()
+    cache = root / "engine" / "_downloads"
+    return engine, root, [(a["url"], cache / _archive_name(a["url"]), int(a.get("size_bytes") or 0)) for a in assets]
+
+
+def start_engine(backend: str, start: bool = True) -> str:
     def run(job):
-        catalog = load_catalog()
-        engine = catalog.get("engine") or {}
-        assets = (engine.get("assets") or {}).get(backend)
-        if not assets:
-            raise DownloadError(f"No engine is available for '{backend}' in the download list.")
-        root = _root()
-        cache = root / "engine" / "_downloads"
-        items = [(a["url"], cache / _archive_name(a["url"]), int(a.get("size_bytes") or 0)) for a in assets]
+        engine, root, items = _engine_files(backend)
         _fetch_all(job, items)
-        if job["_cancel"].is_set():
-            raise Cancelled()
-        _set(job, file="Unpacking the engine")
+        with _LOCK:                                 # a pause is either seen here or refused from now on
+            _check_stop(job)
+            job.update(can_pause=False, file="Unpacking the engine")
         install_archives([d for _, d, _ in items], root / "engine" / backend)
         with paths.SETTINGS_LOCK:
             s = paths.load_settings()
             s["backend"] = backend
             s["engine"] = {"tag": engine.get("tag"), "dir": f"engine/{backend}"}
+            _drop_entry(s, "engine", backend)
             paths.save_settings(s)
-        shutil.rmtree(cache, ignore_errors=True)
+        shutil.rmtree(root / "engine" / "_downloads", ignore_errors=True)
         _set(job, file=None)
-    return _new_job("engine", backend, run)
+    return _new_job("engine", backend, run, *_known(lambda: _engine_files(backend)[2]), start=start)
 
 
 # --------------------------------------------------------------- models
@@ -535,24 +730,25 @@ def untuned_entry(model: dict, variant: dict) -> dict:
     }
 
 
-def start_model(model_id: str, variant_id: str) -> str:
+def _model_files(model_id: str, variant_id: str) -> tuple:
+    model = _find_model(load_catalog(), model_id)
+    variant = _find_variant(model, variant_id)
+    folder = _root() / "models" / model_id
+    items = [(hf_url(f["repo"], f["file"]), folder / _local_name(f["file"]), int(f.get("size_bytes") or 0))
+             for f in (variant, variant.get("mmproj")) if f]
+    return model, variant, items
+
+
+def start_model(model_id: str, variant_id: str, start: bool = True) -> str:
     def run(job):
-        catalog = load_catalog()
-        model = _find_model(catalog, model_id)
-        variant = _find_variant(model, variant_id)
-        folder = _root() / "models" / model_id
-        items = [(hf_url(variant["repo"], variant["file"]), folder / _local_name(variant["file"]),
-                  int(variant.get("size_bytes") or 0))]
-        mm = variant.get("mmproj")
-        if mm:
-            items.append((hf_url(mm["repo"], mm["file"]), folder / _local_name(mm["file"]),
-                          int(mm.get("size_bytes") or 0)))
+        model, variant, items = _model_files(model_id, variant_id)
         _fetch_all(job, items)
         entry = untuned_entry(model, variant)
-        keep = {Path(d).name for _, d, _ in items}
+        folder, keep = items[0][1].parent, {d.name for _, d, _ in items}
         with paths.SETTINGS_LOCK:
             s = paths.load_settings()
             s.setdefault("models", {})[model_id] = entry
+            _drop_entry(s, "model", f"{model_id}/{variant_id}")
             paths.save_settings(s)
         for f in folder.iterdir():  # files of a previously installed version
             if f.is_file() and f.name not in keep and not f.name.endswith(".part"):
@@ -561,7 +757,7 @@ def start_model(model_id: str, variant_id: str) -> str:
                 except OSError:
                     pass
         _set(job, file=None)
-    return _new_job("model", f"{model_id}/{variant_id}", run)
+    return _new_job("model", f"{model_id}/{variant_id}", run, *_known(lambda: _model_files(model_id, variant_id)[2]), start=start)
 
 
 def remove_model(model_id: str) -> None:
@@ -579,16 +775,19 @@ def remove_model(model_id: str) -> None:
     with _LOCK:
         for jid in _ORDER:
             j = _JOBS[jid]
-            if j["kind"] == "model" and j["target"].split("/")[0] == model_id and j["state"] in ("queued", "running"):
-                raise RuntimeError("This model is still downloading. Cancel the download first.")
+            if _slot(j["kind"], j["target"]) == ("model", model_id) and j["state"] in ("running", "paused"):
+                raise RuntimeError("The download of this model is paused. Cancel it first." if j["state"] == "paused"
+                                   else "This model is still downloading. Cancel the download first.")
     root = _root()
     folder = root / "models" / model_id
     if folder.exists():
         shutil.rmtree(folder)                       # an error keeps the settings entry: the files are still there
     with paths.SETTINGS_LOCK:
         s = paths.load_settings()
-        if model_id in s.get("models", {}):
-            del s["models"][model_id]
+        failed = s.get("downloads")
+        gone = [_drop_entry(s, "model", e["target"]) for e in (failed if isinstance(failed, list) else [])
+                if isinstance(e, dict) and e.get("kind") == "model" and str(e.get("target")).split("/")[0] == model_id]
+        if s.get("models", {}).pop(model_id, None) is not None or gone:
             paths.save_settings(s)
         if model_id.startswith("custom-"):           # a model added from Hugging Face: forget it too
             import custom
@@ -597,20 +796,24 @@ def remove_model(model_id: str) -> None:
 
 # ---------------------------------------------------------------- voice
 
-def start_voice(voice_id: str) -> str:
+def _voice_files(voice_id: str) -> list:
+    voice = _find_voice(load_catalog(), voice_id)
+    folder = _root() / "voice" / voice_id
+    items = [(hf_url(voice["repo"], f["name"]), folder / f["name"], int(f.get("size_bytes") or 0))
+             for f in voice.get("files", [])]
+    if not items:
+        raise DownloadError("The voice model has no files in the download list.")
+    return items
+
+
+def start_voice(voice_id: str, start: bool = True) -> str:
     def run(job):
-        catalog = load_catalog()
-        voice = _find_voice(catalog, voice_id)
-        folder = _root() / "voice" / voice_id
-        items = [(hf_url(voice["repo"], f["name"]), folder / f["name"], int(f.get("size_bytes") or 0))
-                 for f in voice.get("files", [])]
-        if not items:
-            raise DownloadError("The voice model has no files in the download list.")
-        _fetch_all(job, items)
+        _fetch_all(job, _voice_files(voice_id))
         with paths.SETTINGS_LOCK:
             s = paths.load_settings()
             s["voice"]["installed"] = True
             s["voice"]["id"] = voice_id
+            _drop_entry(s, "voice", voice_id)
             paths.save_settings(s)
         _set(job, file=None)
-    return _new_job("voice", voice_id, run)
+    return _new_job("voice", voice_id, run, *_known(lambda: _voice_files(voice_id)), start=start)

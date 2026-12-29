@@ -27,6 +27,9 @@
   <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9.5 6 6 6-6"/></symbol>
   <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3.5" width="6" height="10.5" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></symbol>
   <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5.5M6 11.5l6-6 6 6"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 6.5v11M15 6.5v11" stroke-width="2.4"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8.5 6v12l9.5-6z" fill="currentColor"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></symbol>
   <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor"/></symbol>
 </defs></svg>
 
@@ -54,6 +57,7 @@
   </nav>
   <div class="side-end">
     <p class="side-busy" id="stripBusy" role="status"></p>
+    <a class="side-dl" id="stripDl" href="#/models" title="Show the downloads" hidden><span><b id="stripDlN"></b><span id="stripDlPct"></span></span><span class="track"><i id="stripDlBar"></i></span></a>
     <button class="side-item" id="settingsBtn" type="button" popovertarget="popSettings"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg><span>Settings</span></button>
     <div class="now">
       <span id="nowSign"></span>

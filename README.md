@@ -33,7 +33,9 @@ Nothing you type is sent to the internet.
 **Downloads and installs them**
 
 - Downloads the right engine for your machine (NVIDIA, AMD/Intel, processor only, or Apple chip) and the models you chose, into the folder you pick
+- All downloads run at the same time. Each one has pause, continue and cancel, and says how much is left
 - Resumes by itself if the connection drops or the download server is slow
+- If you close Zenzlai, what is downloaded is kept. The next time, unfinished downloads wait, paused, until you continue them
 
 **Optimizes each model on your machine**
 

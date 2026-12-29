@@ -171,7 +171,12 @@
       LA.clear($("nowSign")); if (shown) $("nowSign").append(LA.sign(LA.model(shown), 32));
       document.documentElement.style.setProperty("--h", LA.hue(LA.model(shown)));
     }
-    $("stripBusy").textContent = st.busy === "tuning" ? "Optimising" : st.busy === "testing" ? "Testing quality" : st.busy === "downloading" ? "Downloading" : "";
+    $("stripBusy").textContent = st.busy === "tuning" ? "Optimising" : st.busy === "testing" ? "Testing quality" : "";
+    const d = st.downloads || {}, n = (d.running || 0) + (d.paused || 0);
+    $("stripDl").hidden = !n;
+    $("stripDlN").textContent = `${n} download${n === 1 ? "" : "s"}`;
+    $("stripDlPct").textContent = d.running ? d.percent + " %" : "Paused";
+    $("stripDlBar").style.width = (d.percent || 0) + "%";
     $("stopModelBtn").hidden = !shown;
     $("stopModelBtn").disabled = !running || !!LA.rail.locked || st.busy === "testing" || st.busy === "tuning";
   };
