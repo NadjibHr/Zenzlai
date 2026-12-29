@@ -21,25 +21,13 @@
   /* codeStrict: the protection used for the code test (true / false), or anything else when not known */
   function scoreNode(scores, date, codeStrict) {
     const span = h("span", { class: "scores" });
-    let n = 0;
     TESTS.filter((t) => scores && scores[t]).forEach((t) => {
       const sc = scores[t], [word, cls] = scoreWord(sc);
-      if (n++) span.append(" · ");
-      span.append(`${TEST_NAME[t]} ${sc.score}/${sc.total} `, h("b", { class: "qw " + cls, text: word }));
-      if (t === "code" && typeof codeStrict === "boolean") span.append(" · protection " + (codeStrict ? "on" : "off"));
+      span.append(h("span", null, `${TEST_NAME[t]} ${sc.score}/${sc.total} `, h("b", { class: "qw " + cls, text: word })));
     });
-    if (date) span.append(" · tested " + date);
+    if (date) span.append(h("span", { text: "tested " + date }));
+    if (scores && scores.code && typeof codeStrict === "boolean") span.append(h("span", { text: "code protection " + (codeStrict ? "on" : "off") }));
     return span;
-  }
-  const PAD_TPS = 10;
-  function speedPads(tps, n) {
-    const row = h("span", { class: "pads speed", role: "img", "aria-label": `Speed: ${Math.round(tps)} tokens/s` });
-    row.style.setProperty("--n", n);
-    for (let i = 0; i < n; i++) {
-      const f = Math.max(0, Math.min(1, tps / PAD_TPS - i)), pad = h("i", { class: f >= 1 ? "full" : null });
-      pad.style.setProperty("--f", f.toFixed(3)); row.append(pad);
-    }
-    return row;
   }
   function qualityNode(q) {
     const dates = TESTS.filter((t) => q[t] && q[t].date).map((t) => q[t].date).sort();
@@ -467,39 +455,36 @@
     M.sig = sig;
     LA.clear(el).append(h("div", { class: "sec-title", text: "On this computer · " + st.installed.length }));
     if (!st.installed.length) el.append(h("div", { class: "empty-state" }, h("p", { text: "No models are installed." })));
-    const measured = (m) => m.tuned && m.gen_tps;
-    // one scale for every model, so their rows compare by eye; long enough for the fastest
-    const pads = Math.max(1, ...st.installed.filter(measured).map((m) => Math.ceil(m.gen_tps / PAD_TPS)));
-    const body = h("tbody");
+    const speeds = st.installed.filter((m) => m.tuned && m.gen_tps).map((m) => m.gen_tps), fastest = Math.max(...speeds);
+    const list = h("ul", { class: "mine-list" });
+    const fact = (name, ...value) => h("div", null, h("dt", { text: name }), h("dd", null, ...value));
     st.installed.forEach((m) => {
       const info = variantInfo(m);
-      const speed = measured(m) ? [speedPads(m.gen_tps, pads), h("span", { class: "sub", title: "Speed measured while optimising" },
-        h("span", { class: "num", text: String(Math.round(m.gen_tps)) }), ` tokens/s · ${F.speedWord(m.gen_tps)}`)]
-        : m.tuned ? h("span", { class: "warn", text: "Speed not measured yet" }) : "-";
+      const speed = !m.tuned || !m.gen_tps ? ["Not measured yet"] : [`${Math.round(m.gen_tps)} tokens/s · ${F.speedWord(m.gen_tps)}`,
+        speeds.length > 1 ? h("span", { class: "spd", title: "Compared with your fastest model" }, h("i", { style: { width: Math.round(m.gen_tps / fastest * 100) + "%" } })) : null];
       const actions = h("div", { class: "ic-actions" },
         h("button", { class: "btn small", type: "button", disabled: !!busy, title: busy ? "Wait for the current work to finish." : "Test this model again on this computer",
           onclick: async () => { try { const r = await LA.api("/api/tune", { model_ids: [m.model_id] }); M.tuneId = r.job_id; answer(m.model_id); LA.kick(); } catch (e) { LA.toast(e.message, true); } } }, m.tuned ? "Optimise again" : "Optimise"),
         h("button", { class: "btn small", type: "button", disabled: !!busy, "aria-expanded": String(M.quizAsk === m.model_id),
           title: busy ? "Wait for the current work to finish." : "Ask this model a few questions with known answers and count the right ones",
           onclick: () => { M.quizAsk = M.quizAsk === m.model_id ? null : m.model_id; M.quizPick[m.model_id] = new Set(((m.quiz_tests || {}).default) || ["reasoning"]); M.quizStrict[m.model_id] = false; M.sig = ""; renderInstalled(); } }, "Test quality"),
-        h("button", { class: "btn small danger", type: "button", disabled: busy === "tuning" || busy === "testing", onclick: () => { M.confirm = m.model_id; M.sig = ""; renderInstalled(); } }, "Remove"));
-      body.append(h("tr", { class: "mrow" + (st.running === m.model_id ? " is-loaded" : "") },
-        h("td", { class: "c-model" },
+        h("button", { class: "btn small danger quiet", type: "button", disabled: busy === "tuning" || busy === "testing", onclick: () => { M.confirm = m.model_id; M.sig = ""; renderInstalled(); } }, "Remove"));
+      const row = h("li", { class: "own" }, LA.sign(m, 40),
+        h("div", { class: "own-name" },
           h("div", { class: "ic-name" }, h("h3", { class: "mname", text: m.name }),
             st.running === m.model_id ? h("span", { class: "loaded", text: "Loaded" }) : null,
             m.uncensored ? h("span", { class: "badge unc", text: "Uncensored" }) : null,
-            m.vision ? h("span", { class: "badge eye", text: "Reads pictures" }) : null,
             m.custom ? h("span", { class: "badge custom", text: "Custom" }) : null,
             m.tuned ? null : h("span", { class: "badge notopt", tabindex: "0", title: "Not optimised yet: this model runs with safe default settings. Press Optimise to tune it for this computer.", text: "Not optimised" })),
+          h("p", { class: "own-use", text: LA.roleWords(m) }),
           info.quant ? h("span", { class: "v-line", text: info.quant + (info.bytes ? " · " + F.gb(info.bytes) : "") }) : null,
           m.custom && m.repo ? h("p", { class: "repo-line", text: "huggingface.co/" + m.repo }) : null),
-        h("td", { "data-label": "Use", text: LA.roleWords(m) }),
-        h("td", { "data-label": "Context" }, m.ctx ? [h("span", { class: "num", text: m.ctx.toLocaleString("en-US") }), " tokens",
-          h("span", { class: "sub", title: F.ctxTitle(m.ctx), text: F.pagesText(m.ctx) })] : "-"),
-        h("td", { "data-label": "Speed" }, speed),
-        h("td", { "data-label": "Quality" }, m.quality ? h("span", { class: "q-scores" }, qualityNode(m.quality)) : h("span", { class: "sub", text: "Quality not tested yet" })),
-        h("td", { class: "c-actions" }, actions)));
-      const sub = (node) => body.append(h("tr", { class: "sub-row" }, h("td", { colspan: "6" }, node)));
+        h("dl", { class: "facts" }, fact("Speed", ...speed),
+          m.ctx ? fact("Context", m.ctx.toLocaleString("en-US") + " tokens", h("span", { class: "sub", title: F.pagesText(m.ctx), text: `about ${F.pages(m.ctx)} pages` })) : fact("Context", "Not known"),
+          fact("Quality", m.quality ? qualityNode(m.quality) : "Not tested yet")),
+        actions);
+      list.append(row);
+      const sub = (node) => row.append(h("div", { class: "own-more" }, node));
       if (M.quizAsk === m.model_id) sub(quizChooser(m, busy));
       if (M.confirm === m.model_id) {
         const yes = h("button", { class: "btn small danger", type: "button", onclick: async () => {
@@ -513,11 +498,7 @@
         setTimeout(() => yes.focus(), 0);
       }
     });
-    const anyPads = st.installed.some(measured);
-    if (st.installed.length) el.append(h("div", { class: "table-wrap" }, h("table", { class: "dtable inst-table" },
-      h("thead", null, h("tr", null, h("th", { scope: "col", text: "Model" }), h("th", { scope: "col", text: "Use" }), h("th", { scope: "col", text: "Context" }),
-        h("th", { scope: "col" }, "Speed", anyPads ? h("span", { class: "th-scale" }, " · 1 block = ", h("span", { class: "num", text: String(PAD_TPS) }), " tokens/s") : null),
-        h("th", { scope: "col", text: "Quality" }), h("th", { scope: "col" }, h("span", { class: "sr-only", text: "Actions" })))), body)));
+    if (st.installed.length) el.append(h("div", { class: "mine" }, list));
     const untuned = st.installed.filter((m) => !m.tuned);
     const after = h("div", { class: "row-actions under-table" });
     if (untuned.length) after.append(h("button", { class: "btn small", type: "button", disabled: !!busy,
