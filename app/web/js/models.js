@@ -76,7 +76,7 @@
     M.built = true;
     b.append(h("div", { class: "mv-head" }, h("h1", { text: "Models" }),
       h("div", { class: "spacer" },
-        h("button", { class: "btn quiet", type: "button", onclick: reportProblem, title: "Saves the report file, then opens the Zenzlai problems page on GitHub in a new tab. Nothing is sent unless you post it there." }, "Report a problem"),
+        h("button", { class: "btn quiet", type: "button", onclick: reportProblem, title: "Saves the report file, then opens the Zenzlai problems page on GitHub in your browser. Nothing is sent unless you post it there." }, "Report a problem"),
         h("button", { class: "btn", type: "button", onclick: exportReport, title: "Saves a text file about this computer and your settings. It never contains your conversations." }, "Export report"))));
     b.append(h("section", { id: "mvProgress", "aria-label": "Work in progress" }));
     b.append(h("section", { id: "mvPrompts", "aria-label": "Optimise new models", "aria-live": "polite" }));

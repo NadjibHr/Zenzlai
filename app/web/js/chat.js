@@ -627,7 +627,7 @@
     const release = () => { if (media) media.getTracks().forEach((t) => t.stop()); if (ctx && ctx.state !== "closed") ctx.close().catch(() => {}); };
     try {
       try { media = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-      catch { hint("The microphone is blocked. Allow it for this page in the browser address bar, then try again.", true); return; }
+      catch { hint("The microphone is blocked. " + (LA.state.desktop ? "In the Windows settings, open Privacy & security, then Microphone, and turn on \"Let desktop apps access your microphone\". Then try again." : "Allow it for this page in the browser address bar, then try again."), true); return; }
       if (!voiceOn()) { hint("Voice was switched off, so the recording was dropped."); return; }      // switched off while the browser asked
       ctx = new AudioContext(); const an = ctx.createAnalyser(); an.fftSize = 512; ctx.createMediaStreamSource(media).connect(an);
       const data = new Uint8Array(an.fftSize), chunks = [], recorder = new MediaRecorder(media);

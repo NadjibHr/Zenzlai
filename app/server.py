@@ -1,10 +1,13 @@
 """Local web server for the interface: setup wizard, chat and Models page.
 
 Listens on 127.0.0.1 only. Serves the files in web/ and the JSON API described in the build contracts.
-Run with the package's Python:  python app/server.py [--no-browser] [--port N]
+Run with the package's Python:  python app/server.py [--no-browser] [--port N] [--desktop]
+With --desktop it is started by the desktop window: it prints ZENZLAI_READY <port> or ZENZLAI_FAILED <text>,
+and stops when its standard input closes, which also happens when the window's program dies.
 Closing the window or pressing Ctrl+C stops the loaded model.
 """
 import datetime
+import http.client
 import json
 import mimetypes
 import os
@@ -44,6 +47,7 @@ DEFAULT_PORT = 8791
 MAX_BODY = 200 * 1024 * 1024
 LOAD_LOCK = threading.Lock()
 LOADING = {"model_id": None}
+DESKTOP = False
 ERRORS = deque(maxlen=30)
 _HW = {"key": None, "at": 0.0, "value": None}
 _CATALOG = {"mtime": None, "value": None}
@@ -315,6 +319,7 @@ def state_payload():
         default_root = ""
     return {
         "phase": phase,
+        "desktop": DESKTOP,
         "data_root": None if root is None else str(root),
         "default_root": default_root,
         "hardware": hw(),
@@ -1088,19 +1093,73 @@ class Handler(BaseHTTPRequestHandler):
 
 class QuietServer(ThreadingHTTPServer):
     daemon_threads = True
+    allow_reuse_address = os.name != "nt"      # on Windows it would let a second copy share the port
 
     def handle_error(self, request, client_address):
         if not issubclass(sys.exc_info()[0] or Exception, (ConnectionError, TimeoutError)):
             note_error(f"request failed: {sys.exc_info()[0].__name__}: {sys.exc_info()[1]}")
 
 
+def ui_port():
+    try:
+        return int(((settings().get("ports") or {}).get("ui")) or DEFAULT_PORT)
+    except (TypeError, ValueError):
+        return DEFAULT_PORT
+
+
 def make_server(port=None):
-    if port is None:
-        try:
-            port = int(((settings().get("ports") or {}).get("ui")) or DEFAULT_PORT)
-        except (TypeError, ValueError):
-            port = DEFAULT_PORT
-    return QuietServer(("127.0.0.1", port), Handler)
+    return QuietServer(("127.0.0.1", ui_port() if port is None else port), Handler)
+
+
+def is_zenzlai(port):
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+    try:
+        c.request("GET", "/")
+        return (c.getresponse().getheader("Server") or "").startswith(Handler.server_version)
+    except (OSError, http.client.HTTPException):
+        return False
+    finally:
+        c.close()
+
+
+def _stop_when_input_closes(srv):
+    try:
+        while os.read(0, 4096):       # not sys.stdin: a thread waiting in it can crash Python's exit
+            pass
+    except OSError:
+        pass
+    srv.shutdown()
+
+
+def desktop_main(port=None):
+    global DESKTOP
+    DESKTOP = True
+    port = ui_port() if port is None else port
+    # Two copies would use the same engine.pid and stop each other's model.
+    if is_zenzlai(port):
+        print("ZENZLAI_FAILED Zenzlai is already running in another window. "
+              "Close its black window first, then open Zenzlai again.", flush=True)
+        return 3
+    try:
+        srv = make_server(port)
+    except OSError:
+        srv = make_server(0)
+    _install_signals()
+    threading.Thread(target=_stop_when_input_closes, args=(srv,), daemon=True).start()
+    print(f"ZENZLAI_READY {srv.server_port}", flush=True)
+    return serve(srv)
+
+
+def serve(srv):
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        _stop_once()
+        srv.server_close()
+        print("Model stopped. Bye.")
+    return 0
 
 
 def shutdown_everything():
@@ -1161,6 +1220,8 @@ def main(argv=None):
         except (IndexError, ValueError):
             print("--port needs a number.")
             return 2
+    if "--desktop" in argv:
+        return desktop_main(port)
     try:
         srv = make_server(port)
     except OSError:
@@ -1171,15 +1232,7 @@ def main(argv=None):
     print(f"Zenzlai is running at {url}\nKeep this window open. Close it (or press Ctrl+C) to quit; the loaded model is stopped.", flush=True)
     if not no_browser:
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()
-    try:
-        srv.serve_forever()
-    except KeyboardInterrupt:
-        pass
-    finally:
-        _stop_once()
-        srv.server_close()
-        print("Model stopped. Bye.")
-    return 0
+    return serve(srv)
 
 
 if __name__ == "__main__":
