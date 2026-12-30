@@ -48,7 +48,7 @@
 }
 .note.bad { color: var(--bad); }
 .note.good { color: var(--ink); }
-.caption { font-size: .8125rem; color: var(--ink2); }
+.caption { font-size: .8125rem; color: var(--ink2); overflow-wrap: anywhere; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* ---------- machine step ---------- */
@@ -177,7 +177,7 @@
 .track > i { display: block; height: 100%; width: 0; background: var(--ink); transition: width .5s linear; }
 .dl.of-model .track > i { background: oklch(var(--ml) var(--mc) var(--h)); }
 .dl.st-error .track > i { background: var(--bad); }
-.dl.st-paused .track > i, .dl.st-cancelled .track > i { background: var(--edge); }
+.dl.st-paused .track > i, .dl.st-cancelled .track > i { background: var(--ink2); }
 .dl.stalled .track > i { background: var(--warn); animation: breathe 2.4s ease-in-out infinite; }
 .state-word { font: 600 .8125rem/1.2 var(--font); color: var(--ink2); }
 .st-running .state-word, .tune.live .state-word { color: var(--ink); }
@@ -230,7 +230,7 @@
 .sum-list li { display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: baseline; padding: .625rem 0; border-top: 1px solid var(--line); }
 .sum-list li:first-child { border-top: 0; }
 .sum-list b { font: 600 .9375rem/1.3 var(--font); color: var(--ink); }
-.sum-list span { color: var(--ink2); font-size: .875rem; }
+.sum-list span { color: var(--ink2); font-size: .875rem; overflow-wrap: anywhere; }
 
 /* ---------- Models page ---------- */
 .models-view { container-type: inline-size; min-height: 0; overflow-y: auto; }

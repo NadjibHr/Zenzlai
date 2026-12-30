@@ -114,7 +114,7 @@
   function applyVoice() {
     const v = LA.state.voice, sw = $("voiceSwitch"), hintEl = $("voiceHint");
     const say = v.installed + ":" + v.enabled;
-    sw.disabled = !v.installed || S.voiceBusy;
+    sw.disabled = !v.installed;                                     // not while it is being saved: that would lose the keyboard
     sw.checked = !!(v.installed && v.enabled);
     if (S.voiceSaid !== say) {
       S.voiceSaid = say; LA.clear(hintEl);
@@ -128,8 +128,9 @@
     if (!usable && S.rec) S.rec.recorder.stop();
   }
   $("voiceSwitch").addEventListener("change", async () => {
+    if (S.voiceBusy) { applyVoice(); return; }
     const want = $("voiceSwitch").checked;
-    S.voiceBusy = true; $("voiceSwitch").disabled = true;
+    S.voiceBusy = true;
     try {
       await LA.api("/api/voice", { enabled: want });
       tell(want ? "Voice is on." : "Voice is off. The speech model was removed from memory.");

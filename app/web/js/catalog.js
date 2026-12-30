@@ -4,6 +4,7 @@
   const LA = window.LA, h = LA.h, F = LA.fmt;
   const FILTERS = [["coder", "Code"], ["reason", "Reasoning"], ["chat", "Chat"], ["vision", "Pictures"]];
   const VERDICT = { fast: "Fast", slow: "Works, slower", no: "Won't fit" }, SISTER = "-uncensored";      // the end of the id of a model's uncensored version
+  const SPARE = 512 * 1048576;                                       // the download keeps this much of the drive free (DISK_MARGIN in download.py)
   const sizeOf = (v) => v.size_bytes + ((v.mmproj || {}).size_bytes || 0);
   const nameOf = (id) => id.endsWith(SISTER) ? id.slice(0, -SISTER.length) : "";
 
@@ -45,7 +46,7 @@
     const option = (o) => { const e = h("option", { value: o.value, disabled: !!o.off, text: `${F.gb(o.bytes)}, ${o.name} · ${o.low && o.x.ram_note ? o.x.ram_note : VERDICT[o.x.verdict]}` }); e.selected = o === at; return e; };
     const select = h("select", { class: "hf-select", "aria-label": "Size of " + m.name, "data-k": "size-" + m.id, onchange: () => {
       at = all.find((o) => o.value === select.value) || at;
-      if (opts.onPick) opts.onPick(at.value);
+      if (opts.onPick && at) opts.onPick(at.value);
       asking = false; LA.clear(ask); paint();
     } }, at ? null : h("option", { value: "", text: "Won't fit on this computer" }), own.map(option), other.length ? h("optgroup", { label: "Uncensored version" }, other.map(option)) : null);
     select.disabled = all.every((o) => o.off);
@@ -62,7 +63,7 @@
     async function press(sure) {
       if (going) return;
       asking = false; LA.clear(ask);
-      const free = (((LA.state || {}).hardware || {}).disk || {}).free_mb || (data.hardware.disk || {}).free_mb || 0, short = at.bytes + (data.engine.installed ? 0 : data.engine.size_bytes) - free * 1048576;
+      const free = (((LA.state || {}).hardware || {}).disk || {}).free_mb || (data.hardware.disk || {}).free_mb || 0, short = at.bytes + (data.engine.installed ? 0 : data.engine.size_bytes) + SPARE - free * 1048576;
       const old = at.m === m && m.installed_variant && m.variants.find((v) => v.id === m.installed_variant), bad = (text) => ask.append(h("p", { class: "note bad", role: "alert", text }));
       if (free && short > 0) { bad(`Not enough free space: about ${F.gb(short)} more is needed.`); return; }
       const why = [at.low ? `${at.x.ram_note || "Leaves almost no memory for everything else on this PC."} Other programs can become very slow or stop.` : "",
@@ -127,7 +128,7 @@
       const q = keep.q.trim().toLowerCase();
       let n = 0;
       rows.forEach((r) => { r.el.hidden = r.gone() || !r.text.includes(q) || (keep.on.size > 0 && !r.roles.some((x) => keep.on.has(x))); if (!r.el.hidden) n++; });
-      none.textContent = n ? "" : rows.every((r) => r.gone()) ? "Everything in the catalogue is installed." : "No model matches. Clear the search or switch a filter off.";
+      LA.say(none, n ? "" : rows.every((r) => r.gone()) ? "Everything in the catalogue is installed." : "No model matches. Clear the search or switch a filter off.");
       list.hidden = !n;
     }
     function update() {
@@ -171,7 +172,10 @@
     const [name, sub, m] = jobLabel(j, models), s = jobState(j);
     const act = async (what) => {
       if (onAct) onAct(j);
-      try { await LA.api("/api/jobs/" + what, { job_id: j.id }); } catch (e) { LA.toast(e.message, true); }
+      try {
+        const r = await LA.api("/api/jobs/" + what, { job_id: j.id });
+        if (what === "pause" && r.ok === false) LA.toast("This download is almost finished and cannot be paused any more.");
+      } catch (e) { LA.toast(e.message, true); }
       LA.kick();
     };
     const button = (icon, word, what, key) => h("button", { class: "icon-btn", type: "button", "data-k": key, "aria-label": word + " " + name, title: word, onclick: () => act(what) }, LA.icon(icon));
@@ -187,7 +191,7 @@
         j.state === "paused" || j.state === "error" || (j.state === "running" && j.can_pause !== false) ? button("x", "Cancel", "cancel", "x") : null));
     row.paint = (x) => {
       const now = jobState(x), pct = x.total_bytes ? Math.min(100, (x.done_bytes / x.total_bytes) * 100) : x.state === "done" ? 100 : 0;
-      word.textContent = jobWord(x, now); text.textContent = jobText(x, now); text.hidden = !text.textContent;
+      LA.say(word, jobWord(x, now)); LA.say(text, jobText(x, now)); text.hidden = !text.textContent;
       fill.style.width = pct.toFixed(1) + "%"; bar.setAttribute("aria-valuenow", String(Math.round(pct)));
     };
     row.paint(j);
@@ -276,5 +280,5 @@
     return box;
   }
 
-  LA.Catalog = { shop, picker, sizeOf, voiceOption, jobList, tunePanel, tried, resultText, resultTitle };
+  LA.Catalog = { shop, picker, sizeOf, SPARE, voiceOption, jobList, tunePanel, tried, resultText, resultTitle };
 })();

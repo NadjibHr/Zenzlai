@@ -152,11 +152,11 @@
   }
 
   /* ---------- Settings ---------- */
-  $("keepSwitch").addEventListener("change", () => choose($("keepSwitch").checked));
+  $("keepSwitch").addEventListener("change", () => (T.saving ? paintSettings() : choose($("keepSwitch").checked)));
   $("popSettings").addEventListener("toggle", (e) => { T.ask = false; if (e.newState === "open") load(); else paintSettings(); });
   function paintSettings() {
     const k = choice(), n = T.list.length, box = $("keepAll");
-    $("keepSwitch").checked = k === true; $("keepSwitch").disabled = T.saving;
+    $("keepSwitch").checked = k === true;
     const say = k ? `Your questions, answers and pictures are kept in ${folder()}. Anyone who can use ${account()} can read them.` : "Off. Nothing of a conversation is written to this computer.";
     if ($("keepHint").textContent !== say) $("keepHint").textContent = say;
     const sig = n + ":" + T.ask + ":" + k;

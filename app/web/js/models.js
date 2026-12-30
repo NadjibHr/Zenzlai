@@ -487,11 +487,11 @@
       if (opened) setTimeout(() => shut.focus(), 0);
       return h("div", { class: "size-ask" }, h("p", { text: !M.catalog ? "Checking which sizes fit this computer…" : `${m.name} has no other size.` }), shut);
     }
-    const p = (M.size = LA.Catalog.picker(M.catalog, known, { word: "Change", at: M.sizeAt, onPick: (v) => { M.sizeAt = v; }, onGet: async (sel) => { await get(sel); close(); } }));
+    const p = (M.size = LA.Catalog.picker(M.catalog, known, { word: "Change", at: M.sizeAt, onPick: (v) => { M.sizeAt = v; }, onGet: async (sel) => { await get(sel); M.sizeAsk = null; M.sig = ""; renderInstalled(); } }));      // the keyboard stays at the progress, where get() put it
     p.id = m.model_id;
     if (opened) setTimeout(() => p.select.focus(), 0);
     return h("div", { class: "size-ask", role: "group", "aria-label": "Another size of " + m.name },
-      h("p", { text: "Choose another size of this model. It takes the place of the one you have once it is downloaded." }), p.select, p.fit, h("div", { class: "row-actions" }, p.button, shut), p.ask);
+      h("p", { text: "Choose another size of this model. It takes the place of the one you have once it is downloaded." + (LA.state.running === m.model_id ? " This model is loaded now: it stops when the download starts." : "") }), p.select, p.fit, h("div", { class: "row-actions" }, p.button, shut), p.ask);
   }
 
   async function remove(m, button) {
@@ -506,7 +506,7 @@
     const st = LA.state, busy = st.busy;
     if (busy === "tuning") M.triedAsk = null;                        // it will be out of date
     const sig = JSON.stringify([st.installed, st.running, busy, M.quizAsk, M.sizeAsk, M.triedAsk, !!M.catalog]);
-    if (sig === M.sig) return;
+    if (sig === M.sig || (M.sig && el.querySelector(":popover-open"))) return;      // an open menu is not taken away by the poll: the next one after it closes paints
     M.sig = sig; M.size = null;
     const had = el.contains(document.activeElement) && document.activeElement.dataset.k;
     LA.clear(el).append(h("div", { class: "sec-title", text: "On this computer · " + st.installed.length }));
@@ -562,7 +562,7 @@
     if (again) again.focus();
   }
 
-  const haveSig = () => LA.state.installed.map((m) => m.model_id + ":" + m.variant_id).join("|") + "|" + LA.state.voice.installed;
+  const haveSig = () => LA.state.installed.map((m) => m.model_id + ":" + m.variant_id).join("|") + "|" + LA.state.voice.installed + "|" + (LA.state.removed || []).map((m) => m.model_id).join("|");      // one that was forgotten comes back to the list with Undo
   async function get(sel) {
     const r = await LA.api("/api/install", sel);
     M.ids = M.ids.concat(r.job_ids || []);

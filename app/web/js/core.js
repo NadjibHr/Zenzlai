@@ -24,6 +24,7 @@
     kids.forEach(add);
     return el;
   };
+  LA.say = (el, text) => { if (el.textContent !== text) el.textContent = text; };      // written again, the same words would be read aloud again
   LA.clear = (el) => { while (el.firstChild) el.removeChild(el.firstChild); return el; };
   const NS = ["http:", "", "www.w3.org", "2000", "svg"].join("/"); // XML namespace name, never fetched
   LA.svg = function (tag, attrs, ...kids) {
@@ -193,14 +194,14 @@
     const R = LA.rail, running = st.running, docking = LA.docking(), shown = docking || running || "";
     document.querySelectorAll(".model").forEach((l) => l.classList.toggle("docked", l.dataset.k === running && !docking));
     const secs = R.docking ? Math.round((Date.now() - R.dockStart) / 1000) : 0;
-    $("stripModel").textContent = shown ? LA.name(shown) : ""; $("stripModel").title = shown ? LA.name(shown) : "";
-    $("stripState").textContent = R.docking ? `Loading, ${secs} s` : docking ? "Loading" : R.rec ? "Listening" : running ? "Loaded and ready" : "No model loaded";
+    LA.say($("stripModel"), shown ? LA.name(shown) : ""); $("stripModel").title = shown ? LA.name(shown) : "";
+    LA.say($("stripState"), R.docking ? `Loading, ${secs} s` : docking ? "Loading" : R.rec ? "Listening" : running ? "Loaded and ready" : "No model loaded");
     if (R.shown !== shown) {
       R.shown = shown;
       LA.clear($("nowSign")); if (shown) $("nowSign").append(LA.sign(LA.model(shown), 32));
       document.documentElement.style.setProperty("--h", LA.hue(LA.model(shown)));
     }
-    $("stripBusy").textContent = st.busy === "tuning" ? "Optimising" : st.busy === "testing" ? "Testing quality" : "";
+    LA.say($("stripBusy"), st.busy === "tuning" ? "Optimising" : st.busy === "testing" ? "Testing quality" : "");
     const d = st.downloads || {}, n = (d.running || 0) + (d.paused || 0);
     $("stripDl").hidden = !n;
     $("stripDlN").textContent = `${n} download${n === 1 ? "" : "s"}`;

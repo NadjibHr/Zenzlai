@@ -70,6 +70,7 @@ h1, h2 { font-family: var(--display); font-weight: 600; text-wrap: balance; }
 .btn.primary:disabled { background: transparent; border-color: var(--line); color: var(--ink2); font-weight: 500; }
 .btn.danger { border-color: var(--bad); color: var(--bad); }
 .btn.danger:hover { background: var(--bad-tint); }
+.confirm .btn.danger:hover { background: var(--sheet); }
 .btn.danger:disabled { border-color: var(--line); color: var(--ink2); background: transparent; }
 .btn.small { min-height: 2rem; padding: 0 .75rem; font-size: .8125rem; }
 .btn.quiet { border-color: transparent; }
