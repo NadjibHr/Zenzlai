@@ -8,7 +8,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant};
 
-use zenzlai_core::{find_python, Server, ServerEvent, ServerEvent::*, MISSING_FILES, NOT_STARTED};
+use zenzlai_core::{
+    find_python, state_folder, Server, ServerEvent, ServerEvent::*, MISSING_FILES, NOT_STARTED,
+};
 
 /// Starts a second process, as the real server does for the model, and writes down both process numbers.
 const WITH_HELPER: &str = r#"
@@ -37,6 +39,10 @@ impl Home {
         Home(home)
     }
 
+    fn state(&self) -> PathBuf {
+        self.0.parent().unwrap().join("état").join("Zenzlai")
+    }
+
     fn pids(&self) -> Vec<u32> {
         let text = fs::read_to_string(self.0.join("pids.txt")).unwrap();
         text.split(' ').map(|p| p.parse().unwrap()).collect()
@@ -57,9 +63,9 @@ fn python() -> PathBuf {
     PathBuf::from(String::from_utf8(out.stdout).unwrap().trim())
 }
 
-fn start(home: &Path) -> (Server, Receiver<ServerEvent>) {
+fn start(home: &Home) -> (Server, Receiver<ServerEvent>) {
     let (send, receive) = channel();
-    let server = Server::start(&python(), home, move |event| {
+    let server = Server::start(&python(), &home.0, &home.state(), move |event| {
         let _ = send.send(event);
     })
     .unwrap();
@@ -91,7 +97,7 @@ fn assert_all_gone(pids: &[u32]) {
 #[test]
 fn ready_then_stop_ends_everything() {
     let home = Home::new(&format!("{WITH_HELPER}{UNTIL_INPUT_CLOSES}"));
-    let (server, events) = start(&home.0);
+    let (server, events) = start(&home);
     assert_eq!(next(&events), Ready(5000));
     let pids = home.pids();
     assert!(pids.iter().all(|p| alive(*p)));
@@ -103,7 +109,7 @@ fn ready_then_stop_ends_everything() {
 #[test]
 fn stop_ends_a_server_that_ignores_us() {
     let home = Home::new(&format!("{WITH_HELPER}{IGNORES_INPUT}"));
-    let (server, events) = start(&home.0);
+    let (server, events) = start(&home);
     assert_eq!(next(&events), Ready(5000));
     let pids = home.pids();
     let begin = Instant::now();
@@ -118,6 +124,7 @@ fn killing_the_app_ends_everything() {
     let mut app = Command::new(env!("CARGO_BIN_EXE_hold"))
         .arg(python())
         .arg(&home.0)
+        .arg(home.state())
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
@@ -134,7 +141,7 @@ fn killing_the_app_ends_everything() {
 #[test]
 fn failed_text_is_passed_on() {
     let home = Home::new("import sys\nprint('ZENZLAI_FAILED déjà', flush=True)\nsys.exit(3)\n");
-    let (_server, events) = start(&home.0);
+    let (_server, events) = start(&home);
     assert_eq!(next(&events), Failed("déjà".into()));
     assert!(events.recv_timeout(Duration::from_secs(2)).is_err(), "one event only");
 }
@@ -142,16 +149,16 @@ fn failed_text_is_passed_on() {
 #[test]
 fn crash_before_ready() {
     let home = Home::new("raise SystemExit('boom')\n");
-    let (_server, events) = start(&home.0);
+    let (_server, events) = start(&home);
     assert_eq!(next(&events), Failed(NOT_STARTED.into()));
-    let log = fs::read_to_string(home.0.join("state").join("desktop.log")).unwrap();
+    let log = fs::read_to_string(home.state().join("desktop.log")).unwrap();
     assert!(log.contains("boom"), "{log}");
 }
 
 #[test]
 fn crash_after_ready() {
     let home = Home::new("print('ZENZLAI_READY 5000', flush=True)\n");
-    let (_server, events) = start(&home.0);
+    let (_server, events) = start(&home);
     assert_eq!(next(&events), Ready(5000));
     assert_eq!(next(&events), Exited);
 }
@@ -170,6 +177,30 @@ fn missing_python() {
 fn missing_server_file() {
     let home = Home::new("");
     fs::remove_file(home.0.join("app").join("server.py")).unwrap();
-    let result = Server::start(&python(), &home.0, |_| {});
+    let result = Server::start(&python(), &home.0, &home.state(), |_| {});
     assert_eq!(result.err(), Some(MISSING_FILES.to_string()));
+}
+
+#[test]
+fn the_program_folder_stays_clean_and_its_own_files_come_last() {
+    let home = Home::new(
+        "import os\nprint('ZENZLAI_FAILED ' + '|'.join([os.environ['ZENZLAI_STATE'], \
+         os.environ['PYTHONDONTWRITEBYTECODE'], os.environ['PATH'].split(';')[-1]]), flush=True)\n",
+    );
+    let (_server, events) = start(&home);
+    let Failed(text) = next(&events) else { panic!("one line of text") };
+    let own = python().parent().unwrap().display().to_string();
+    assert_eq!(text, format!("{}|1|{own}", home.state().display()));
+    assert!(home.state().join("desktop.log").is_file());
+    assert!(!home.0.join("state").exists());
+}
+
+#[test]
+fn an_installed_zenzlai_keeps_its_settings_outside_its_folder() {
+    let home = Home::new("");
+    let app_data = home.state();
+    assert_eq!(state_folder(&home.0, &app_data), app_data);
+    let own = home.0.join("state");
+    fs::create_dir(&own).unwrap();
+    assert_eq!(state_folder(&home.0, &app_data), own);
 }

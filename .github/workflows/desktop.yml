@@ -1,0 +1,145 @@
+name: desktop
+
+# A push to the branch "desktop" makes a test build. A tag such as v1.0.0 makes the release that people download.
+on:
+  push:
+    branches: [desktop]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            desktop/target
+          key: desktop-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: desktop-
+
+      - name: Start the log
+        run: |
+          rm -f desktop/target/release/Zenzlai.exe
+          echo "commit $GITHUB_SHA" > build-log.txt
+          rustc --version >> build-log.txt
+
+      - name: Test the core
+        working-directory: desktop
+        run: cargo test -p zenzlai-core --no-fail-fast 2>&1 | tee -a ../build-log.txt
+
+      - name: Prepare Python and Microsoft's C++ files
+        run: |
+          python -m pip install --quiet --only-binary :all: uv==0.13.10
+          export UV_PYTHON_INSTALL_DIR="$(cygpath -m "$RUNNER_TEMP")/python"
+          uv python install 3.12.14 --no-bin --no-registry
+          mv "$UV_PYTHON_INSTALL_DIR"/cpython-3.12.14-*/ desktop/python
+          uv pip install --python desktop/python/python.exe --break-system-packages --link-mode copy -r requirements.txt
+          redist="$(ls -d "/c/Program Files/Microsoft Visual Studio"/*/*/VC/Redist/MSVC/*/x64/Microsoft.VC14*.CRT | sort -V | tail -1)"
+          echo "C++ files: $redist" | tee -a build-log.txt
+          cp "$redist"/{msvcp140,msvcp140_1,vcruntime140,vcruntime140_1}.dll desktop/python/
+          # Made here, because the installed Zenzlai writes nothing into its own folder.
+          desktop/python/python.exe -m compileall -q --invalidation-mode unchecked-hash app
+          desktop/python/python.exe -m compileall -q --invalidation-mode unchecked-hash desktop/python/Lib > /dev/null || true
+          du -sm desktop/python app | tee -a build-log.txt
+
+      - name: Build the installer
+        working-directory: desktop
+        run: npx --yes @tauri-apps/cli@2.13.1 build 2>&1 | tee -a ../build-log.txt
+
+      - name: Collect the result
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir result
+          cp build-log.txt result/
+          if [ -f desktop/Cargo.lock ]; then cp desktop/Cargo.lock result/; fi
+          if [ "${{ job.status }}" = success ]; then
+            cp desktop/target/release/Zenzlai.exe result/
+            cp desktop/target/release/bundle/nsis/*-setup.exe result/Zenzlai-Setup.exe
+          fi
+          rm -rf desktop/target/release/{app,python,bundle,nsis}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: result
+          path: result/
+
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ !cancelled() }}
+        with:
+          path: |
+            ~/.cargo/registry
+            desktop/target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  try:
+    needs: windows
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: result
+          path: result
+
+      - name: Install, use and uninstall Zenzlai like a new person
+        run: python .github/try-installer.py result/Zenzlai-Setup.exe tried
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: tried
+          path: tried/
+
+  # On its own machine, so that no package used by the build can reach the right to change the project.
+  publish:
+    needs: [windows, try]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: all
+
+      # Release files are the only build results that can be read without a GitHub login.
+      - name: Publish the result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir -p all/result all/tried
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            [ "${{ needs.try.result }}" = success ] || { echo "The installer did not pass its try."; exit 1; }
+            gh release create "$GITHUB_REF_NAME" --verify-tag --latest --title "Zenzlai ${GITHUB_REF_NAME#v}" \
+              --notes "For Windows 10 and 11: download **Zenzlai-Setup.exe** and open it. For a Mac, see the guide on the front page." \
+              all/result/Zenzlai-Setup.exe
+          else
+            gh release delete desktop-test --yes --cleanup-tag || true
+            gh release create desktop-test --prerelease --target "$GITHUB_SHA" --title "Desktop test build" \
+              --notes "Automatic test build of the desktop window. For testing only." $(find all -type f)
+          fi

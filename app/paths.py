@@ -1,6 +1,6 @@
 """Locations and configuration files for Zenzlai.
 
-PACKAGE_DIR/state/config.json  -> {"data_root": "<absolute path>"}
+PACKAGE_DIR/state/config.json  -> {"data_root": "<absolute path>"}; the desktop window names another folder in ZENZLAI_STATE
 <data root>/settings.json      -> installed engine, models, ports, voice
 
 Environment overrides (used by tests):
@@ -20,7 +20,7 @@ from pathlib import Path
 
 APP_DIR = Path(__file__).resolve().parent
 PACKAGE_DIR = APP_DIR.parent
-STATE_DIR = PACKAGE_DIR / "state"
+STATE_DIR = Path(os.environ.get("ZENZLAI_STATE") or PACKAGE_DIR / "state")
 CONFIG_FILE = STATE_DIR / "config.json"
 CATALOG_FILE = APP_DIR / "catalog.json"
 

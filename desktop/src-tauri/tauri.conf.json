@@ -1,6 +1,6 @@
 {
   "productName": "Zenzlai",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "identifier": "app.zenzlai.desktop",
   "build": {
     "frontendDist": "../ui"
@@ -9,7 +9,20 @@
     "windows": []
   },
   "bundle": {
-    "active": false,
-    "icon": ["../../app/web/icon.ico"]
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "Zenzlawi",
+    "homepage": "https://github.com/NadjibHr/Zenzlai",
+    "icon": ["../../app/web/icon.ico"],
+    "resources": {
+      "../../app/": "app/",
+      "../python/": "python/"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "../../app/web/icon.ico"
+      }
+    }
   }
 }

@@ -1,3 +1,5 @@
+use std::env;
+use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
@@ -34,18 +36,40 @@ pub fn find_python(home: &Path) -> Result<PathBuf, String> {
     }
 }
 
+/// A `state` folder next to the program wins: that is a copy to carry around. An installed Zenzlai has none,
+/// so an update of the program folder cannot touch the person's settings.
+pub fn state_folder(home: &Path, app_data: &Path) -> PathBuf {
+    let own = home.join("state");
+    if own.is_dir() {
+        own
+    } else {
+        app_data.to_path_buf()
+    }
+}
+
+/// The engine needs Microsoft's C++ files, which not every PC has. They lie next to Python, and come last,
+/// so that newer ones of the PC win.
+fn search_path(python: &Path) -> OsString {
+    let mut path = env::var_os("PATH").unwrap_or_default();
+    if let Some(folder) = python.parent() {
+        path.push(";");
+        path.push(folder);
+    }
+    path
+}
+
 impl Server {
     pub fn start(
         python: &Path,
         home: &Path,
+        state: &Path,
         on_event: impl Fn(ServerEvent) + Send + 'static,
     ) -> Result<Server, String> {
         let script = home.join("app").join("server.py");
         if !script.is_file() {
             return Err(MISSING_FILES.into());
         }
-        let state = home.join("state");
-        let log = fs::create_dir_all(&state)
+        let log = fs::create_dir_all(state)
             .and_then(|_| File::create(state.join("desktop.log")))
             .map_err(not_started)?;
         let group = Group::new()?;
@@ -55,6 +79,9 @@ impl Server {
             .arg("--desktop")
             .current_dir(home)
             .env("PYTHONUTF8", "1")
+            .env("PYTHONDONTWRITEBYTECODE", "1")
+            .env("ZENZLAI_STATE", state)
+            .env("PATH", search_path(python))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(log);

@@ -4,7 +4,8 @@ use std::path::Path;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    let _server = zenzlai_core::Server::start(Path::new(&args[1]), Path::new(&args[2]), |event| {
+    let [python, home, state] = [1, 2, 3].map(|n| Path::new(&args[n]));
+    let _server = zenzlai_core::Server::start(python, home, state, |event| {
         println!("{event:?}");
     })
     .expect("the server starts");

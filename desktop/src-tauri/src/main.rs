@@ -14,7 +14,9 @@ use tauri::window::Color;
 use tauri::{
     AppHandle, Manager, Theme, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
-use zenzlai_core::{decide, find_python, is_server_page, LinkAction, Server, ServerEvent};
+use zenzlai_core::{
+    decide, find_python, is_server_page, state_folder, LinkAction, Server, ServerEvent,
+};
 
 const STOPPED: &str =
     "Zenzlai stopped because of a problem. Close this window and open Zenzlai again.";
@@ -25,6 +27,7 @@ const LIGHT: Color = Color(252, 251, 253, 255);
 
 struct App {
     home: PathBuf,
+    state: PathBuf,
     server: Mutex<Option<Server>>,
     port: Mutex<Option<u16>>,
     start_page: Mutex<Option<Url>>,
@@ -49,22 +52,24 @@ fn main() {
         .setup(|app| {
             let exe = std::env::current_exe()?;
             let home = exe.parent().unwrap_or(Path::new(".")).to_path_buf();
+            let state = state_folder(&home, &app.path().app_local_data_dir()?);
             app.manage(App {
-                home: home.clone(),
+                home,
+                state: state.clone(),
                 server: Mutex::default(),
                 port: Mutex::default(),
                 start_page: Mutex::default(),
                 problem: Mutex::default(),
                 on_server_page: AtomicBool::new(false),
             });
-            open_window(app.handle(), &home)?;
+            open_window(app.handle(), &state)?;
             Ok(())
         })
         .run(tauri::generate_context!())
         .expect("the window could not be opened");
 }
 
-fn open_window(app: &AppHandle, home: &Path) -> tauri::Result<()> {
+fn open_window(app: &AppHandle, state: &Path) -> tauri::Result<()> {
     let (links, new_windows, permissions, closing) =
         (app.clone(), app.clone(), app.clone(), app.clone());
     let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
@@ -73,7 +78,7 @@ fn open_window(app: &AppHandle, home: &Path) -> tauri::Result<()> {
         .min_inner_size(900.0, 600.0)
         .visible(false)
         .zoom_hotkeys_enabled(true)
-        .data_directory(home.join("state").join("window"))
+        .data_directory(state.join("window"))
         .on_navigation(move |url| follow(&links, url))
         .on_new_window(move |url, _| {
             follow(&new_windows, &url);
@@ -148,7 +153,7 @@ fn start_server(window: &WebviewWindow) {
     let app = window.state::<App>();
     let target = window.clone();
     let result = find_python(&app.home)
-        .and_then(|python| Server::start(&python, &app.home, move |event| on_event(&target, event)));
+        .and_then(|python| Server::start(&python, &app.home, &app.state, move |event| on_event(&target, event)));
     match result {
         Ok(server) => *app.server.lock().unwrap() = Some(server),
         Err(text) => report_problem(window, text),
@@ -186,7 +191,7 @@ fn report_problem(window: &WebviewWindow, text: String) {
 }
 
 fn show_problem(window: &WebviewWindow, text: &str) {
-    let path = window.state::<App>().home.join("state").join("desktop.log");
+    let path = window.state::<App>().state.join("desktop.log");
     let log = fs::read(path).unwrap_or_default();
     let log = String::from_utf8_lossy(&log);
     let lines: Vec<&str> = log.lines().collect();

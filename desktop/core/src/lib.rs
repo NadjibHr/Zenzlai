@@ -4,4 +4,4 @@ mod links;
 mod server;
 
 pub use links::{decide, is_server_page, LinkAction};
-pub use server::{find_python, Server, ServerEvent, MISSING_FILES, NOT_STARTED};
+pub use server::{find_python, state_folder, Server, ServerEvent, MISSING_FILES, NOT_STARTED};
