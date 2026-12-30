@@ -55,7 +55,7 @@
 
   /* ---------- the lines: they show what is really happening ---------- */
   const lines = new LA.Strands($("lines"), { gap: 3.2, width: 1.5 }), hero = new LA.Strands($("hero"), { gap: 8, width: 2.6, wide: true });
-  function phase(p) { S.phase = p; paintLines(); }
+  function phase(p) { S.phase = p; $("thread").setAttribute("aria-busy", String(p === "write")); paintLines(); }      // a screen reader waits until the words are complete
   function paintLines() {
     const st = LA.state || {}, loading = LA.docking(), id = loading || st.running, m = LA.model(id);
     const state = S.rec ? "listen" : LA.rail.docking ? "wake" : S.phase || (loading ? "wake" : st.running ? "rest" : "sleep"), sig = state + ":" + (id || "");
@@ -531,7 +531,7 @@
     setSend(true);
     let ai = null, details = null, back = false, note = ""; const acc = { out: "" }, env = S.env || null;
     try {
-      let id = S.mode !== "auto" ? S.mode : S.convKey;
+      let id = S.mode !== "auto" ? S.mode : LA.model(S.convKey) ? S.convKey : null;      // it may have been removed since
       if (!id || (image && !vision(id))) {
         if (S.mode !== "auto" && !image) id = S.mode;
         else {
@@ -591,7 +591,12 @@
       }
       if (e.status === 400) loadEnvs();                // e.g. the environment was deleted in another tab
       if (e.name === "AbortError") hint(""); else if (back) notice(e.message, true, false, details); else addNote(e.message, true, details);
-    } finally { S.busy = false; S.abort = null; phase(null); setSend(false); updateSend(); if (!back) keep(); LA.paintRail(); $("input").focus(); LA.refresh(); }
+    } finally { S.busy = false; S.abort = null; phase(null); setSend(false); updateSend(); if (!back) keep(); LA.paintRail(); toBox(); LA.refresh(); }
+  }
+  /* The keyboard goes back to the box, unless the person is busy with something outside the conversation, or changes a question in it. */
+  function toBox() {
+    const a = document.activeElement;
+    if (!a || a === document.body || a.disabled || a === $("send") || ($("messages").contains(a) && !a.matches("textarea"))) $("input").focus();
   }
 
   /* ---------- the last question once more, as it was or changed ---------- */
@@ -825,7 +830,7 @@
     } finally {
       n.remove(); S.live = null; S.busy = false; S.abort = null; phase(null); setSend(false); updateSend(); paintInfo(); LA.paintRail();
       if (fail) notice(fail.text, fail.error, !fail.error, fail.details); else scrollDown();
-      $("input").focus(); LA.refresh();
+      toBox(); LA.refresh();
     }
   }
   $("compactBtn").addEventListener("click", compact);
@@ -970,7 +975,7 @@
     try { await LA.api("/api/stop", {}); tell("Model unloaded. Its memory is free again."); } catch (e) { tell(e.message, true); }
     await LA.refresh(); LA.paintRail(); paintLines();
   });
-  function updateSend() { $("send").disabled = !S.busy && !$("input").value.trim(); }
+  function updateSend() { $("send").disabled = S.busy ? !S.abort : !$("input").value.trim(); }      // busy without an answer to stop: a model loads (use)
 
   function emptyState() {
     const none = !models().length, btn = $("emptyBtn");
@@ -987,12 +992,12 @@
       S.mode = id; location.hash = "#/chat"; LA.route();
       LA.closePops();
       if (S.busy || LA.state.loading || LA.state.running === id) return;
-      S.busy = true; setSend(true); hint(`Loading ${LA.name(id)}. You can already write.`);
+      S.busy = true; setSend(false); updateSend(); $("input").focus(); hint(`Loading ${LA.name(id)}. You can already write.`);
       let fail = "";
       try { await ensureModel(id); } catch (e) { fail = e.message; }
       S.busy = false; setSend(false); updateSend(); LA.paintRail(); hint("");
       if (fail) LA.toast(fail, true);
-      $("input").focus();
+      toBox();
     },
     show() { S.sig = ""; this.onState(); loadEnvs(); setTimeout(() => $("input").focus(), 50); },
     onState() {

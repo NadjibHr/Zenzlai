@@ -94,9 +94,9 @@
   }
   function paint() {
     if (!LA.state) return;
-    const k = choice(), mode = k === null ? "ask" : k ? "list" : "", box = $("talks");
-    if (mode !== T.mode) {
-      T.mode = mode; T.sig = "";
+    const k = choice(), mode = k === null ? (LA.state.data_root ? "ask" : "") : k ? "list" : "", box = $("talks"), look = mode + folder();
+    if (look !== T.mode) {                                          // the question names the folder, and the first setup chooses it
+      T.mode = look; T.sig = "";
       LA.clear(box).append(...(mode === "ask" ? [card()] : mode ? [h("div", { class: "find" }, LA.icon("find"), find), rows, note] : []));
       box.hidden = $("talksBtn").hidden = !mode;
       if (!mode) openBox(false);
