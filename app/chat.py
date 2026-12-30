@@ -89,6 +89,9 @@ def pick_model(text, has_image, uncensored, installed):
             m = next((m for m in pool if m.get("pictures") == missing), None)
             if m:
                 return None, role, f"{m['name']} can read pictures once {when}."
+        m = next((m for m in installed if _has_role(m, "vision")), None)
+        if m:
+            return None, role, f"{m['name']} can read pictures, but it is uncensored. Switch uncensored picking on, or choose it yourself."
         return None, role, "None of the installed models can read pictures. Add one from the Models page, or remove the picture."
     if hidden and not pool:
         return None, role, "Only uncensored models are installed. Switch uncensored picking on, or choose a model yourself."
