@@ -280,6 +280,40 @@ def smartest(catalog: dict, evaluation: list[dict]) -> dict | None:
     return {**pick, "verdict": verdict, "slower": slower}
 
 
+def starters(catalog: dict, evaluation: list[dict]) -> list[dict]:
+    """The choices of the first setup: [{"id", "title", "models": [{"model_id", "variant_id"}], "bytes"}].
+
+    One tiny fast chat model, the most intelligent model, one model for each job. A choice with the same models as an earlier
+    one is left out. Uncensored models and the user's own are never picked. All come from the best group this PC has: enough
+    memory left comes before fast, as in best_quality; empty when every version leaves almost no memory.
+    """
+    by_id = {e.get("model_id"): e for e in evaluation}
+    size, groups = {}, {}
+    for model in catalog.get("models") or []:
+        ev = by_id.get(model.get("id")) or {}
+        for e in ev.get("variants") or []:
+            size[model["id"], e["variant_id"]] = e["download_bytes"]
+            if e["variant_id"] == ev.get("best_quality") and not model.get("uncensored") and not model.get("custom"):
+                groups.setdefault((e["ram_level"] != "ok", e["verdict"] != "fast"), []).append((model, e["variant_id"]))
+    usable = groups[min(groups)] if groups else []
+    chats = [x for x in usable if "chat" in (x[0].get("roles") or [])]
+    quick = [min(chats, key=lambda x: size[x[0]["id"], x[1]])] if chats else []
+    everything = []
+    for role in ("coder", "reason", "chat", "vision"):
+        pick = next((x for x in usable if (x[0].get("roles") or [None])[0] == role), None)
+        if pick and not (role == "vision" and any(m.get("vision") for m, _ in everything)):
+            everything.append(pick)
+    top = smartest(catalog, evaluation)
+    out = []
+    for sid, title, picks in (("quick", "Quick start", [(m["id"], v) for m, v in quick]),
+                              ("smartest", "The smartest", [(top["model_id"], top["variant_id"])] if top else []),
+                              ("everything", "Everything", [(m["id"], v) for m, v in everything])):
+        models = [{"model_id": m, "variant_id": v} for m, v in picks]
+        if models and {m for m, _ in picks} not in [{x["model_id"] for x in s["models"]} for s in out]:
+            out.append({"id": sid, "title": title, "models": models, "bytes": sum(size[p] for p in picks)})
+    return out
+
+
 def voice_choice(catalog: dict, hw: dict) -> str | None:
     """Largest voice model whose min_ram_mb fits this machine's memory.
 

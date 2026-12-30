@@ -113,12 +113,11 @@
     return W.catalog;
   }
   function stepModels(b) {
-    b.append(head("Choose your models", "Each model is good at something different. “Fast” means it runs well on this computer. The first choice is a sensible start; change anything you like."));
+    b.append(head("What to start with", "You can add or remove models at any time on the Models page."));
     const holder = h("div");
     b.append(holder);
-    const loading = () => holder.replaceChildren(h("div", { class: "loading-box" }, h("span", { class: "spinner" }), "Checking which models fit this computer…"));
     const show = async () => {
-      loading();
+      holder.replaceChildren(h("div", { class: "loading-box" }, h("span", { class: "spinner" }), "Checking which models fit this computer…"));
       let data;
       try { data = await loadCatalog(); } catch (e) {
         holder.replaceChildren(h("div", { class: "error-box" }, h("p", { text: e.message }),
@@ -126,27 +125,74 @@
         return;
       }
       holder.replaceChildren();
-      const usable = data.models.some((m) => (m.evaluation.variants || []).some((v) => v.verdict !== "no"));
-      if (!usable) holder.append(h("div", { class: "error-box" }, h("p", { text: "None of the models in the catalogue fit this computer's memory. You can still look at the list, but nothing can be selected. A computer with more memory, or free space for more, is needed." })));
-      const extra = [];
-      if (LA.state.installed.length) extra.push(h("button", { class: "btn quiet", type: "button", onclick: () => W.go(3) }, "Continue without downloading"));
-      const msg = h("p", { class: "note bad", role: "alert" });
-      holder.append(msg);
-      LA.Catalog.mount(holder, data, {
-        preselect: true, actionLabel: "Download", back: () => W.go(0), extra,
-        onAction: async (sel) => {
-          msg.textContent = "";
-          try {
-            const r = await LA.api("/api/install", sel);
-            W.jobIds = r.job_ids || []; W.selection = sel; W.snap = {}; W.tuneStarted = false; W.skipped = false; W.catalog = null;
-            LA.store.del("la.wz.skipped", true);
-            LA.store.set("la.wz.jobs", JSON.stringify(W.jobIds), true); LA.store.set("la.wz.sel", JSON.stringify(sel), true);
-            W.go(2);
-          } catch (e) { msg.textContent = e.message; }
-        },
-      });
+      if ((data.starters || []).length) starters(holder, data); else oneByOne(holder, data);
     };
     show();
+  }
+  /* The buttons that leave this step without a download. */
+  function wayOut() {
+    const out = [h("button", { class: "btn", type: "button", onclick: () => W.go(0) }, "Back")];
+    if (LA.state.installed.length) out.push(h("button", { class: "btn quiet", type: "button", onclick: () => W.go(3) }, "Continue without downloading"));
+    return out;
+  }
+  async function install(sel, msg) {
+    msg.textContent = "";
+    try {
+      const r = await LA.api("/api/install", sel);
+      W.jobIds = r.job_ids || []; W.selection = sel; W.snap = {}; W.tuneStarted = false; W.skipped = false; W.catalog = null;
+      LA.store.del("la.wz.skipped", true);
+      LA.store.set("la.wz.jobs", JSON.stringify(W.jobIds), true); LA.store.set("la.wz.sel", JSON.stringify(sel), true);
+      W.go(2);
+    } catch (e) { msg.textContent = e.message; }
+  }
+
+  function starters(holder, data) {
+    const model = (x) => data.models.find((m) => m.id === x.model_id), free = ((data.hardware.disk || {}).free_mb || 0) * 1048576;
+    const fast = (x) => (model(x).evaluation.variants.find((e) => e.variant_id === x.variant_id) || {}).verdict === "fast";
+    const about = {
+      quick: (s) => `One tiny${fast(s.models[0]) ? ", very fast" : ""} model. Good to try Zenzlai today.`,
+      smartest: () => "The best model your computer can run. For code, electronics and hard questions.",
+      everything: (s) => {
+        const all = s.models.map(model), jobs = [["coder", "code"], ["reason", "reasoning"], ["chat", "chat"]].filter(([r]) => all.some((m) => m.roles[0] === r)).map((x) => x[1]);
+        if (all.some((m) => m.vision)) jobs.push("pictures");
+        return `One for each job: ${jobs.length > 1 ? jobs.slice(0, -1).join(", ") + " and " : ""}${jobs[jobs.length - 1]}.`;
+      },
+    };
+    let voice = !!data.voice.choice && !data.voice.installed;
+    const todo = (s) => s.models.filter((x) => !model(x).installed_variant);         // a model that is here stays as it is
+    const sizeOf = (x) => { const m = model(x), v = m.variants.find((y) => y.id === x.variant_id); return v.size_bytes + ((v.mmproj || {}).size_bytes || 0); };
+    const total = (s) => (data.engine.installed ? 0 : data.engine.size_bytes) + (voice ? data.voice.size_bytes : 0) + todo(s).reduce((n, x) => n + sizeOf(x), 0);
+    const fits = (s) => !free || total(s) <= free;
+    const list = data.starters, smart = list.find((s) => s.id === "smartest");
+    let chosen = [smart, ...list].find((s) => s && fits(s)) || list[0];
+
+    const sum = h("p", { class: "note", role: "status" }), msg = h("p", { class: "note bad", role: "alert" });
+    const go = h("button", { class: "btn primary", type: "button", onclick: () => install({ models: todo(chosen), voice }, msg) }, "Download and set up");
+    const paint = () => {
+      const t = total(chosen);
+      sum.className = "note" + (fits(chosen) ? "" : " bad");
+      sum.textContent = !fits(chosen) ? `Not enough free space: about ${F.gb(t - free)} more is needed.` : t ? `${F.gb(t)} to download` + (free ? ` · free on this drive: ${F.gb(free)}` : "") : "This is already installed.";
+      go.disabled = !t || !fits(chosen);
+    };
+    const set = h("div", { class: "trio", role: "radiogroup", "aria-label": "What to install" }, list.map((s) => {
+      const input = h("input", { type: "radio", name: "starter", value: s.id, onchange: () => { chosen = s; paint(); } });
+      input.checked = s === chosen;
+      return h("label", null, input, h("span", { class: "gls" }, s.models.map((x) => LA.sign(model(x), 44))), h("b", { text: s.title }),
+        h("span", { class: "caption" }, about[s.id](s), h("span", { class: "names", text: s.models.map((x) => model(x).name).join(", ") })), h("span", { class: "v-size", text: F.gb(s.bytes) }));
+    }));
+    const out = wayOut();
+    holder.append(set, data.voice.choice && !data.voice.installed ? LA.Catalog.voiceOption(data, voice, (on) => { voice = on; paint(); }) : "", msg,
+      h("div", { class: "row-actions wz-foot" }, sum, h("span", { class: "spacer" }), out, h("button", { class: "btn", type: "button", onclick: () => { oneByOne(LA.clear(holder), data); body().focus(); } }, "Choose models one by one"), go));
+    paint();
+  }
+
+  function oneByOne(holder, data) {
+    const runs = data.models.some((m) => (m.evaluation.variants || []).some((v) => v.verdict !== "no"));
+    if (!runs) holder.append(h("div", { class: "error-box" }, h("p", { text: "None of the models in the catalogue fit this computer's memory. You can still look at the list, but nothing can be selected. A computer with more memory, or free space for more, is needed." })));
+    else if (!(data.starters || []).length) holder.append(h("p", { class: "note warn", text: "Every model leaves this computer very little memory for other programs, so none is suggested. The smallest ones are the best to try." }));
+    const msg = h("p", { class: "note bad", role: "alert" });
+    holder.append(msg);
+    LA.Catalog.mount(holder, data, { actionLabel: "Download", extra: wayOut(), onAction: (sel) => install(sel, msg) });
   }
 
   /* ================= 3. Download ================= */

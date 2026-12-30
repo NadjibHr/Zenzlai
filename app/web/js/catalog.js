@@ -18,11 +18,18 @@
     return /no suitable graphics|on the processor using/i.test(r) ? "Runs on the processor, slow" : "Runs partly on the processor, slower";
   }
 
+  function voiceOption(data, on, onChange) {
+    const input = h("input", { type: "checkbox", id: "voiceOpt", onchange: () => onChange(input.checked) }), gb = F.gbNum(data.voice.size_bytes || 3 * 1073741824);
+    input.checked = on;
+    return h("label", { class: "voice-opt", for: "voiceOpt" }, input, h("b", { text: "Voice input" }),
+      h("span", { id: "voiceText", text: `Lets you dictate your prompts with the microphone. Adds about ${gb} GB of vocal model. You can turn it off at any time in Settings, on the chat page.` }));
+  }
+
   function mount(root, data, opts) {
     opts = opts || {};
     const freeBytes = ((data.hardware.disk || {}).free_mb || 0) * 1048576;
     const sel = new Map();                      // model_id -> variant_id (one version per model)
-    let voice = !!opts.preselect && !!data.voice.choice && !data.voice.installed;
+    let voice = false;
     const byModel = {};
     data.models.forEach((m) => {
       const ev = {}; (m.evaluation.variants || []).forEach((e) => { ev[e.variant_id] = e; });
@@ -38,27 +45,6 @@
       const runs = m.variants.filter((v) => verdictOf(m.id, v.id) !== "no").sort((a, b) => bytesOf(m.id, a.id) - bytesOf(m.id, b.id));
       return m.evaluation.best_quality || (runs.length ? runs[0].id : null);
     }
-
-    function preselect() {
-      let used = (data.engine.installed ? 0 : data.engine.size_bytes) + (voice ? data.voice.size_bytes : 0);
-      let anyEyes = data.models.some((m) => m.installed_variant && m.vision);
-      for (const [role] of GROUPS) {
-        if (role === "vision" && anyEyes) continue;
-        const pick = data.models.find((m) => {
-          if (m.custom) return false;               // models added by hand are never chosen for the user
-          const primary = (m.roles || [])[0] === role;
-          const best = m.evaluation.best_quality;
-          return primary && !m.uncensored && best && verdictOf(m.id, best) === "fast" && byModel[m.id].ev[best].ram_level === "ok" && !m.installed_variant;
-        });
-        if (!pick) continue;
-        const size = bytesOf(pick.id, pick.evaluation.best_quality);
-        if (freeBytes && used + size > freeBytes) continue;       // keep the preselection inside the free space
-        sel.set(pick.id, pick.evaluation.best_quality);
-        used += size;
-        if (pick.vision) anyEyes = true;
-      }
-    }
-    if (opts.preselect) preselect();
 
     const list = h("div", { class: "cat" });
     const totals = h("div", { class: "tot" + (opts.flat ? " flat" : "") });
@@ -196,15 +182,12 @@
 
     let voiceInput = null;
     if (data.voice.choice) {
-      const gb = F.gbNum(data.voice.size_bytes || 3 * 1073741824);
       if (data.voice.installed) {
         list.append(h("div", { class: "panel" }, h("h2", { text: "Voice input" }), h("p", { class: "caption", text: "Voice input is installed. You can switch it on or off in Settings, on the chat page." })));
       } else {
-        voiceInput = h("input", { type: "checkbox", id: "voiceOpt" });
-        voiceInput.checked = voice;
-        voiceInput.addEventListener("change", () => { voice = voiceInput.checked; update(); });
-        list.append(h("label", { class: "voice-opt", for: "voiceOpt" }, voiceInput, h("b", { text: "Voice input" }),
-          h("span", { id: "voiceText", text: `Lets you dictate your prompts with the microphone. Adds about ${gb} GB of vocal model. You can turn it off at any time in Settings, on the chat page.` })));
+        const opt = voiceOption(data, voice, (on) => { voice = on; update(); });
+        voiceInput = opt.querySelector("input");
+        list.append(opt);
       }
     }
 
@@ -393,5 +376,5 @@
     return wrap;
   }
 
-  LA.Catalog = { mount, jobList, tunePanel, resultText, resultTitle };
+  LA.Catalog = { mount, voiceOption, jobList, tunePanel, resultText, resultTitle };
 })();
