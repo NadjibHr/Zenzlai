@@ -76,6 +76,8 @@ textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: el
 .hint.error { color: var(--bad); }
 .hint:not(:empty) + .calm { display: none; }
 .hint:empty { position: absolute; }
+.keep-say { padding: 0 .25rem; font-size: .8125rem; line-height: 1.45; color: var(--ink2); }
+.keep-say:empty { position: absolute; }
 .mem-say { flex: none; font-variant-numeric: tabular-nums; }
 .mem-say.warn { color: var(--warn); }
 .attached { display: flex; align-items: center; gap: .625rem; width: fit-content; max-width: calc(100% - 2rem); margin: .25rem 1rem; font-size: .8125rem; color: var(--ink2); overflow-wrap: anywhere; }

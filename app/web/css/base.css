@@ -118,6 +118,8 @@ h1, h2 { font-family: var(--display); font-weight: 600; text-wrap: balance; }
 .settings > :not(.pop-end) { margin-inline: .625rem; }
 .settings .switch { margin-top: 1.25rem; font-weight: 600; }
 .set-name { margin-bottom: .5rem; font-size: .875rem; font-weight: 600; }
+.keep-all { display: grid; justify-items: start; gap: .5rem; }
+.keep-all .confirm { display: grid; gap: .5rem; padding: .75rem; border: 1px solid var(--bad); border-radius: 12px; background: var(--bad-tint); color: var(--ink); }
 .set-note { margin-block: .25rem 1rem; font-size: .8125rem; line-height: 1.45; color: var(--ink2); }
 
 /* ---------- notices, spinner, toast, drawn state marks ---------- */
@@ -152,6 +154,32 @@ body[data-view="chat"] .notes:has(.undo:not([hidden])) { top: 3.75rem; bottom: a
 #newBtn { border: 1px solid var(--edge); margin-bottom: .5rem; }
 .side-nav { display: grid; gap: .125rem; }
 .side-end { margin-top: auto; display: grid; gap: .25rem; }
+#talksBtn { display: none; }
+/* the list takes the room that is left and scrolls by itself, so the foot of the side bar stays in sight */
+.talks { flex: 1; display: flex; flex-direction: column; min-height: 8rem; margin-top: .75rem; }
+.find { display: flex; align-items: center; gap: .625rem; min-height: 2.25rem; padding: 0 .625rem; border: 1px solid var(--edge); border-radius: 9px; }
+.find:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
+.find .ic { width: 1rem; height: 1rem; color: var(--ink2); }
+.find input { flex: 1; min-width: 0; padding: 0; border: 0; outline: 0; background: none; color: var(--ink); font-size: .875rem; }
+.talk-rows { flex: 1; min-height: 0; overflow-y: auto; margin-top: .25rem; }
+.talk-rows h2 { padding: .75rem .625rem .25rem; font: 500 .8125rem/1.3 var(--font); color: var(--ink2); }
+.talk-rows ul { list-style: none; margin: 0; padding: 0; }
+.talk { display: flex; align-items: center; border-radius: 9px; }
+.talk:hover { background: var(--sheet); }
+.talk:has([aria-current]) { background: var(--raise); }
+.talk-open { flex: 1; display: flex; align-items: center; gap: .625rem; min-width: 0; min-height: 2.25rem; padding: .25rem 0 .25rem .625rem; border: 0; border-radius: 9px; background: none; font-size: .875rem; text-align: left; }
+.talk-open[aria-current] { font-weight: 600; }
+.talk-open span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.talk .icon-btn { width: 2rem; height: 2rem; }
+.talk .icon-btn .ic { width: .875rem; height: .875rem; }
+.talk-rows :focus-visible { outline-offset: -2px; }
+.talk-note { padding: .5rem .625rem; font-size: .8125rem; line-height: 1.45; color: var(--ink2); }
+.talk-note:empty { padding: 0; }
+.talk-ask { display: flex; flex-direction: column; gap: .75rem; min-height: 0; padding: .875rem; border: 1px solid var(--line); border-radius: 12px; background: var(--sheet); font-size: .8125rem; line-height: 1.45; }
+.talk-say { display: grid; gap: .5rem; min-height: 0; overflow-y: auto; }
+.talk-say h2 { font-size: .9375rem; }
+.talk-say p { color: var(--ink2); overflow-wrap: anywhere; }
+.talk-ask .btn { flex: 1; }
 .side-busy { display: flex; align-items: center; gap: .625rem; min-height: 2.25rem; padding: 0 .625rem; font-size: .875rem; color: var(--ink2); }
 .side-busy::before { content: ""; width: .875rem; height: .875rem; margin: 0 .125rem; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--ink); animation: turn .8s linear infinite; }
 .side-busy:empty { display: none; }
@@ -170,11 +198,14 @@ body[data-view="chat"] .notes:has(.undo:not([hidden])) { top: 3.75rem; bottom: a
 /* same width as in chat.js: the side bar becomes a strip at the top */
 @media (max-width: 780px) {
   .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-  .side { flex-flow: row wrap; align-items: center; padding: .5rem .75rem; overflow: visible; }
+  .side { position: relative; flex-flow: row wrap; align-items: center; padding: .5rem .75rem; overflow: visible; }
   .side .wordmark { display: none; }
   #newBtn { margin: 0; }
   .side-item { width: auto; }
-  #newBtn span, #settingsBtn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #talksBtn { display: flex; }
+  .talks { display: none; }
+  .talks.open { display: flex; position: absolute; z-index: 6; inset: 100% 0 auto; max-height: calc(100dvh - 4rem); margin: 0; padding: .75rem; border-bottom: 1px solid var(--line); background: var(--over); box-shadow: var(--shadow); }
+  #newBtn span, #talksBtn span, #settingsBtn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .side-nav, .side-end { display: contents; }
   .side-dl { min-width: 9rem; }
   .now { order: 1; flex: 1 1 10rem; min-width: 0; min-height: 0; margin: 0; padding: 0 0 0 .5rem; border: 0; }

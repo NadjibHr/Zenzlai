@@ -31,6 +31,8 @@
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M8.5 6v12l9.5-6z" fill="currentColor"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><path stroke-width="2.75" d="M5 12h.01M12 12h.01M19 12h.01"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></symbol>
+  <symbol id="i-find" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01"/></symbol>
   <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor"/></symbol>
 </defs></svg>
 
@@ -56,6 +58,8 @@
     <a class="side-item" id="navChat" href="#/chat"><svg class="ic" aria-hidden="true"><use href="#i-chat"/></svg><span>Chat</span></a>
     <a class="side-item" id="navModels" href="#/models"><svg class="ic" aria-hidden="true"><use href="#i-stack"/></svg><span>Models</span></a>
   </nav>
+  <button class="side-item" id="talksBtn" type="button" aria-controls="talks" aria-expanded="false" hidden><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg><span>Conversations</span></button>
+  <section class="talks" id="talks" aria-label="Conversations" hidden></section>
   <div class="side-end">
     <p class="side-busy" id="stripBusy" role="status"></p>
     <a class="side-dl" id="stripDl" href="#/models" title="Show the downloads" hidden><span><b id="stripDlN"></b><span id="stripDlPct"></span></span><span class="track"><i id="stripDlBar"></i></span></a>
@@ -162,6 +166,7 @@
           </div>
         </div>
         <div class="say"><p class="hint" id="hint" role="status"></p><p class="calm">Nothing leaves this computer</p><span class="mem-say" id="memSay"></span></div>
+        <p class="keep-say" id="keepSay" role="status"></p>
         <input type="file" id="file" accept="image/png,image/jpeg" hidden>
       </div>
     </section>
@@ -208,12 +213,16 @@
   </div>
   <label class="switch"><input type="checkbox" id="voiceSwitch" aria-describedby="voiceHint"> <span>Voice</span></label>
   <p class="set-note" id="voiceHint"></p>
+  <label class="switch"><input type="checkbox" id="keepSwitch" aria-describedby="keepHint"> <span>Keep conversations</span></label>
+  <p class="set-note" id="keepHint"></p>
+  <div class="set-note keep-all" id="keepAll" hidden></div>
   <div class="pop-end"><p>Made by Zenzlawi</p></div>
 </div><!-- /pop -->
 
 <div class="notes">
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
   <div class="undo" id="undo" role="status" aria-live="polite" hidden></div>
+  <div class="undo" id="talkUndo" role="status" aria-live="polite" hidden></div>
 </div>
 
 <noscript><p style="padding:2rem">This page needs JavaScript. It runs only on this computer.</p></noscript>
@@ -222,6 +231,7 @@
 <script src="js/core.js"></script>
 <script src="js/catalog.js"></script>
 <script src="js/wizard.js"></script>
+<script src="js/history.js"></script>
 <script src="js/chat.js"></script>
 <script src="js/models.js"></script>
 <script src="js/main.js"></script>

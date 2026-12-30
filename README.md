@@ -61,6 +61,7 @@ Nothing you type is sent to the internet.
 - Attach a picture (schematic, screenshot, photo) with the **+** button, for models that read images
 - A **Details** panel on the right shows how full the model's memory (its context) is, the speed and size of the last answer, and the model's settings; it stays closed until you open it
 - **Compact**, in the **Details** panel, frees the model's memory in a long conversation: the model writes a summary of the conversation so far and continues from it and your last exchange. The summary is written by the model, so some details can be lost; you can open it to check.
+- **Can keep your conversations, if you choose it.** The side bar asks you once, and nothing is kept before you answer. After **Keep them**, your conversations are listed there: open one and go on, search the titles, or delete one (**Undo** brings it back for 30 seconds)
 - The list of models shows how each one scored in the quality test. **Chat** next to a model on the Models page loads it and brings you here
 - One model is loaded at a time; closing the window stops it and frees the memory
 
@@ -80,7 +81,9 @@ Nothing you type is sent to the internet.
 
 - The app only listens on your own computer (127.0.0.1); other devices on your network cannot reach it
 - The only internet traffic is the downloads you start
-- **Export report** creates a text file about your computer and settings to send when something goes wrong; it contains no conversations
+- Conversations are not kept unless you choose it. If you do, your questions, the answers, the thoughts of the model, pictures and the text of attached files are written to the folder `conversations` in Zenzlai's data folder (by default `Zenzlai-data` in your personal folder). They stay on your computer, but they are not locked: anyone who can use your account on this computer can read them.
+- You can change your mind at any time with **Keep conversations** in **Settings**. Switching it off deletes nothing: **Delete all conversations**, in the same place, does.
+- **Export report** creates a text file about your computer and settings to send when something goes wrong; it says how many conversations are kept, never their titles or their text
 
 **Cleans up after itself**
 
@@ -93,7 +96,7 @@ Nothing you type is sent to the internet.
 - **It does not make your computer faster.** Optimizing finds the best settings for the hardware you have; it cannot add memory or a graphics card.
 - **It does not connect to online AI services.** No account with any online assistant is used, and there is no cloud fallback when a local model is too slow.
 - **It does not search the internet or open links** for the models. They only know what they were trained on, what you type or attach and, if you allow it, the files in an environment's folder.
-- **It does not keep your conversations.** A conversation lives in the browser tab and is gone when you close it. There is no history to come back to.
+- **It does not keep your conversations unless you choose it.** Without your yes, a conversation lives in the window and is gone when you close it.
 - **It does not guarantee the answers.** Local models make mistakes and can state wrong things with confidence. Check anything that matters.
 - **It does not vouch for the models.** They come from Hugging Face and are made by other people. "Uncensored" and quality claims are their authors' claims.
 - **It does not run several models at once**, and it is not a server for other devices or other people: only this computer can use it.
@@ -138,7 +141,7 @@ To stop Zenzlai, close that window. This stops the AI model and frees the memory
 1. Close the Zenzlai window.
 2. In the Zenzlai folder, double-click **Uninstall.cmd** (Windows) or **Uninstall.command** (Mac). On a Mac, if macOS blocks it, unblock it the same way as Install.command.
 3. The window lists everything it is going to delete, with sizes. Nothing is deleted until you type `YES` and press Return. Anything else cancels.
-4. It removes only what Zenzlai installed: the models it downloaded, its engine, voice and log files, its settings and your environments (never the folders you chose for them), the program's own Python and, on Windows, the Zenzlai icon on your Desktop. Anything else it finds in those folders is kept, and the window lists what it keeps and why. If Zenzlai's settings file is missing, it cannot tell its own models from yours, so it keeps the folder and asks you to check it yourself.
+4. It removes only what Zenzlai installed: the models it downloaded, its engine, voice and log files, the conversations you kept, its settings and your environments (never the folders you chose for them), the program's own Python and, on Windows, the Zenzlai icon on your Desktop. Anything else it finds in those folders is kept, and the window lists what it keeps and why. If Zenzlai's settings file is missing, it cannot tell its own models from yours, so it keeps the folder and asks you to check it yourself.
 5. The small helper called `uv` is removed only if Zenzlai installed it and you do not use it for anything else. If it was already on your computer, it is not touched.
 6. When the window says so, close it and put the Zenzlai folder in the Recycle Bin (Windows) or the Trash (Mac).
 
