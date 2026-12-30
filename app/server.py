@@ -417,7 +417,12 @@ def setup_root(body):
         raise ApiError("Type the full path of a folder, for example one that starts with a drive letter or a slash.")
     if p.exists() and not p.is_dir():
         raise ApiError("That path is a file, not a folder. Choose a folder.")
-    download.purge_removed()                          # they wait in the folder that is left now
+    now = data_root()
+    moving = now is None or os.path.normcase(os.path.abspath(p)) != os.path.normcase(os.path.abspath(now))
+    if moving:
+        refuse_while_busy("then choose another folder.")
+        if busy_state() == "downloading":             # their files would go to the old folder, their settings to the new one
+            raise ApiError("Downloads are running. Pause them, or wait for them to finish, then choose another folder.", 409)
     try:
         p.mkdir(parents=True, exist_ok=True)
         probe = p / ".write-test"
@@ -425,6 +430,8 @@ def setup_root(body):
         probe.unlink()
     except OSError:
         raise ApiError("This folder cannot be created or written to. Choose another one, or check that the drive is connected.")
+    if moving:
+        download.purge_removed()                      # they wait in the folder that is left now
     with paths.SETTINGS_LOCK:
         cfg = dict(paths.load_config() or {})
         cfg["data_root"] = str(p)
@@ -435,7 +442,8 @@ def setup_root(body):
     except Exception as e:
         note_error(f"settings skeleton not written: {type(e).__name__}: {e}")
     _HW["value"] = None
-    download.purge_removed()
+    if moving:
+        download.purge_removed()
     restore_downloads()                               # the folder may be one that Zenzlai used before
     root = data_root() or p
     return {"ok": True, "data_root": str(root), "free_mb": free_mb(root)}
@@ -613,6 +621,8 @@ def start_tune(body):
     if LOADING["model_id"]:
         raise ApiError("A model is loading for the chat. Try again in a moment.", 409)
     refuse_while_busy("then try again.")
+    if any(download.job_of(i) == "running" for i in ids):
+        raise ApiError("Another version of this model is being downloaded. Wait for it to finish, or pause it, then try again.", 409)
     try:
         return {"job_id": tuner.start(ids)}
     except Exception as e:
@@ -972,7 +982,7 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/jobs":
                 self.send_json({"jobs": download_jobs() + tune_jobs() + quiz_jobs()})
             elif path == "/api/envs":
-                self.send_json({"environments": environments.load()})
+                self.send_json({"environments": env_call(environments.load)})
             elif path == "/api/conversations":
                 self.send_json({"conversations": talk_call(conversations.listing)})
             elif path.startswith("/api/conversations/"):
@@ -1284,6 +1294,12 @@ def serve(srv):
 
 
 def shutdown_everything():
+    for jobs, cancel in ((tune_jobs, tuner.cancel), (quiz_jobs, quiz.cancel)):     # else they start the engine again
+        for j in jobs():
+            try:
+                cancel(j["id"])
+            except Exception as e:
+                note_error(f"{j['id']} not cancelled: {type(e).__name__}: {e}")
     stop_our_model()
     download.purge_removed()
     try:

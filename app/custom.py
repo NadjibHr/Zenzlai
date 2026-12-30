@@ -437,14 +437,16 @@ def store_file(root=None):
 
 def load_entries(root=None):
     """Stored custom entries, in the order they were added. A missing or damaged file gives []
-    (a damaged one is first kept aside as custom_models.json.damaged, see paths.keep_damaged)."""
+    (a damaged one is first kept aside as custom_models.json.damaged, see paths.keep_damaged).
+    OSError when it cannot be read now (see paths.read_text)."""
     f = store_file(root)
     if f is None:
         return []
     try:
-        data = json.loads(f.read_text(encoding="utf-8"))
-    except OSError:
-        return []
+        text = _paths().read_text(f)
+        if text is None:
+            return []
+        data = json.loads(text)
     except ValueError:                       # UnicodeDecodeError is a ValueError too
         data = None
     models = data.get("models") if isinstance(data, dict) else None

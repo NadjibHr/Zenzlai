@@ -35,6 +35,7 @@ MSG_FIRST = "Choose a storage folder first."
 MSG_UNCLEAR = "The request was not understood."
 MSG_GONE = "That environment no longer exists. Choose another one."
 MSG_SAVE = "Your environments could not be saved. Check that the storage folder is still there."
+MSG_LOAD = "Your environments could not be read. Close any program that may be using their file and try again."
 MSG_NO_FOLDER = "This environment has no folder yet. Choose one first."
 MSG_FOLDER_GONE = "The folder of this environment was not found. Check that the drive is connected, or choose the folder again."
 MSG_REFUSED = "This file cannot be attached. Choose one from the list."
@@ -68,9 +69,12 @@ def load():
         return []
     try:
         with paths.SETTINGS_LOCK:                    # never read while a save replaces the file
-            data = json.loads(f.read_text(encoding="utf-8"))
-    except OSError:
-        return []
+            text = paths.read_text(f)
+        if text is None:
+            return []
+        data = json.loads(text)
+    except OSError:                                  # not []: the next change would write over all of them
+        raise EnvError(MSG_LOAD, 500)
     except ValueError:
         data = None
     envs = data.get("environments") if isinstance(data, dict) else None

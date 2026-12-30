@@ -45,8 +45,9 @@ except Exception:          # detection module missing: tune on speed alone
 MAX_STARTS = 12            # engine starts allowed per model (a retry after a crash counts too)
 MAX_CTX_RUNGS = 6          # context sizes tried at most, the first one included
 MAX_CTX = 262144           # no size above this is tried, even when the model could take it
-COLLAPSE_RATIO = 0.80      # writing slower than 80% of the best smaller context = spilled
+COLLAPSE_RATIO = 0.80      # writing or reading slower than 80% of the best smaller context = spilled
 VRAM_MARGIN_MB = 150       # free graphics memory that must remain while answering
+SPARE_VRAM_MB = 1024       # the same for a size above the catalogue's list: the whole window is taken at every start, and other programs use the card too
 RAM_MARGIN_MB = 1024       # free system memory that must remain (not on Apple: pressure is used)
 GAIN_GEN = 1.03            # an option wins if writing is 3% faster (reading at most 15% slower) ...
 GAIN_PROMPT = 1.15         # ... or reading 15% faster (writing at most 3% slower)
@@ -357,6 +358,8 @@ class _ModelTuner:
         self.best = None           # the trial that is kept so far
         self.limit = None          # the model's own largest memory window, as far as the engine reports it
         self.ram = self.low = None                # normal memory of this PC, and how much of it must stay free
+        self.listed = None         # the largest size of the catalogue's list
+        self.start_ram = None      # normal memory left with the first setting that worked
         self.error = None
         self.spawn0 = runner.spawn_count()
         with _jobs_lock:
@@ -392,6 +395,7 @@ class _ModelTuner:
             raise ValueError("This model is not installed.")
         self.backend = settings.get("backend") or "cpu"
         self.model = model
+        self.variant = model.get("variant_id")
         cat = _catalog_model(self.mid) or {}
         self.recipe = dict(cat.get("recipe") or {})
         self.arch = cat.get("arch")
@@ -548,22 +552,33 @@ class _ModelTuner:
         return self.low is not None and rec["ram_free_mb"] is not None and rec["ram_free_mb"] < self.low
 
     def too_tight(self, rec):
-        """Drops a setting that leaves too little normal memory when the best one so far leaves enough."""
-        if not self.tight(rec) or self.tight(self.best):
+        """Drops a setting that leaves too little normal memory, when the best one so far leaves enough or this one takes even more."""
+        if not self.tight(rec) or (self.tight(self.best) and rec["ram_free_mb"] >= self.lowest()):
             return False
         _fail(rec, f"Leaves only {rec['ram_free_mb']} MB of normal memory.", f"leaves only {recommend._gb(rec['ram_free_mb'])} GB for the rest of your PC")
         self.publish()
         return True
 
+    def lowest(self):
+        """MB of normal memory below which nothing is kept. A model that is short of it from the start may not take much more."""
+        return (self.start_ram or 0) - RAM_STEP_MB if self.tight(self.best) else self.low
+
+    def spare(self, ctx):
+        """MB of the graphics card that must stay free by calculation."""
+        return SPARE_VRAM_MB if self.listed and ctx > self.listed else VRAM_MARGIN_MB
+
     def room_for(self, ctx):
         """False when this size would by calculation take the memory of the rest of the PC: then it is not even started, because
         a start like that can stop every other program. Counted from the last measurement; what the card has no room for goes to normal memory."""
         best, kv = self.best, self.recipe.get("kv_mb_per_1k_ctx")
+        more = (ctx - best["ctx"]) / 1024 * float(kv or 0)
+        if self.listed and ctx > self.listed and best["vram_free_mb"] is not None and best["vram_free_mb"] - more < SPARE_VRAM_MB:
+            return False
         if self.low is None or not kv or best["ram_free_mb"] is None:
             return True
         card = max(0, (best["vram_free_mb"] or 0) - VRAM_MARGIN_MB)
-        left = best["ram_free_mb"] - max(0, (ctx - best["ctx"]) / 1024 * float(kv) - card)
-        return left >= max(0 if self.tight(best) else self.low, self.ram * RAM_SHORT)
+        left = best["ram_free_mb"] - max(0, more - card)
+        return left >= max(self.lowest(), self.ram * RAM_SHORT)
 
     def compare(self, rec, waiting):
         """Whether an option takes the place of the best setting so far, at the same memory window: enough memory for the rest of
@@ -630,10 +645,12 @@ class _ModelTuner:
             self.save(None)
             return None
         self.keep(first, FIRST)
-        best_gen = first["gen_tps"]
+        self.start_ram = first["ram_free_mb"]
+        fastest = {k: first[k] or 0 for k in ("gen_tps", "prompt_tps")}
         if self.limit:                          # the engine cuts off what is above it, so a bigger size would only take memory
             cands = [c for c in cands if c <= max(self.limit, cands[0])]
             if self.recipe:
+                self.listed = cands[-1]
                 cands += more_sizes(cands, self.limit)
         rungs = 1
         queue = self.ladder(cands, first)
@@ -649,12 +666,13 @@ class _ModelTuner:
                              (f"Trying a bigger conversation memory ({_ctx_label(ctx)} tokens)." if not descending
                               else f"Trying a slightly smaller conversation memory ({_ctx_label(ctx)} tokens)."))
             rungs += 1
-            if rec["ok"] and rec["gen_tps"] < COLLAPSE_RATIO * best_gen:
-                _fail(rec, f"Too slow at this size ({rec['gen_tps']:.0f} tokens/s instead of about "
-                           f"{best_gen:.0f}): the model no longer fits in fast memory.", "too slow at this size")
-                self.publish()
+            for key, slow in (("gen_tps", "Too slow"), ("prompt_tps", "Reads too slowly")):
+                if rec["ok"] and rec[key] and rec[key] < COLLAPSE_RATIO * fastest[key]:
+                    _fail(rec, f"{slow} at this size ({rec[key]:.0f} tokens/s instead of about {fastest[key]:.0f}): "
+                               "the model no longer fits in fast memory.", f"{slow.lower()} at this size")
+                    self.publish()
             if rec["ok"] and not self.too_tight(rec):
-                best_gen = max(best_gen, rec["gen_tps"])
+                fastest = {k: max(v, rec[k] or 0) for k, v in fastest.items()}
                 self.keep(rec, _bigger(rec, first), "a bigger conversation memory works as well")
                 if descending:
                     break
@@ -688,7 +706,10 @@ class _ModelTuner:
         elif best["label"].startswith("context"):
             best["why"] = "Kept: " + _bigger(best, first)       # its speed can be an average by now
         self.publish()
-        self.save(best)
+        if not self.save(best):
+            self.unfinished()
+            self.error = "This model was removed or replaced by another version while it was being optimised, so nothing was saved."
+            return None
         with _jobs_lock:
             _jobs[self.jid]["message"] = self.prefix + (
                 f"Saved: conversation memory {_ctx_label(best['ctx'])} tokens, writing about {best['gen_tps']:.0f} tokens per second.")
@@ -704,8 +725,7 @@ class _ModelTuner:
         free = first.get("vram_free_mb")
         if not rest or not kv or free is None:
             return rest
-        room = free - VRAM_MARGIN_MB
-        fit = [c for c in rest if (c - first["ctx"]) / 1024 * float(kv) <= room]
+        fit = [c for c in rest if (c - first["ctx"]) / 1024 * float(kv) <= free - self.spare(c)]
         if not fit:
             return rest
         return [c for c in rest if c >= fit[-1]]
@@ -720,12 +740,13 @@ class _ModelTuner:
 
     # ---- settings
     def save(self, best):
+        """False when the model is gone, or is another version now: what was measured does not belong to it."""
         trials = [{k: v for k, v in t.items() if k != "model_id"} for t in self.trials]
         with paths.SETTINGS_LOCK:
             s = paths.load_settings() or {}
             m = (s.get("models") or {}).get(self.mid)
-            if m is None:            # removed meanwhile: do not bring it back
-                return
+            if m is None or m.get("variant_id") != self.variant:
+                return False
             if best is not None or not m.get("tuned"):      # a try that failed does not replace the result that is in use
                 m["trials"] = trials
             if best is not None:
@@ -735,6 +756,7 @@ class _ModelTuner:
                                  "load_s": best["load_s"], "ram_free_mb": best["ram_free_mb"], "date": datetime.date.today().isoformat()}
                 m["tuned"] = True
             paths.save_settings(s)
+        return True
 
 
 # ---------------------------------------------------------------- measuring

@@ -15,6 +15,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 APP_DIR = Path(__file__).resolve().parent
@@ -81,15 +82,37 @@ def warnings() -> list[str]:
     return list(_DAMAGED.values())
 
 
+PATIENCE_S = 1.0
+
+
+def patiently(do):
+    """Windows refuses a file that another program has open (a virus scanner, a backup), mostly for a moment only."""
+    end = time.monotonic() + PATIENCE_S
+    while True:
+        try:
+            return do()
+        except PermissionError:
+            if time.monotonic() > end:
+                raise
+            time.sleep(0.05)
+
+
+def read_text(path: Path) -> str | None:
+    """None when the file is missing. OSError when it is there but cannot be read: taken for an empty one, it would be
+    written over by the next change."""
+    try:
+        return patiently(lambda: Path(path).read_text(encoding="utf-8"))
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+
+
 def _read_json(path: Path):
     """Parsed JSON, or None when the file is missing. A damaged file is kept aside (see keep_damaged)."""
     try:
-        with open(path, "r", encoding="utf-8") as f:
-            return json.load(f)
+        text = read_text(path)
+        return None if text is None else json.loads(text)
     except ValueError:
         keep_damaged(path)
-        return None
-    except OSError:
         return None
 
 
@@ -104,7 +127,7 @@ def atomic_write_json(path: Path, data) -> None:
             f.write("\n")
             f.flush()
             os.fsync(f.fileno())
-        os.replace(tmp, path)
+        patiently(lambda: os.replace(tmp, path))
     except BaseException:
         try:
             os.remove(tmp)
@@ -160,7 +183,7 @@ def _merge_defaults(data: dict) -> dict:
 
 
 def load_settings() -> dict:
-    """Settings from the data root, or the default skeleton if missing."""
+    """Settings from the data root, or the default skeleton if missing. OSError when they cannot be read now (see read_text)."""
     path = settings_file()
     if path is None:
         return default_settings()

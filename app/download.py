@@ -530,7 +530,7 @@ def _fetch(job: dict, url: str, dest: Path, expected: int, base_done: int) -> No
     if expected and size != expected:
         part.unlink()
         raise DownloadError(f"{name} has the wrong size after download ({size:,} instead of {expected:,} bytes).")
-    os.replace(part, dest)
+    paths.patiently(lambda: os.replace(part, dest))
     _set(job, done_bytes=base_done + size, speed_bps=0)
 
 
@@ -689,7 +689,7 @@ def install_archives(archives: list[Path], dest: Path) -> None:
     _prepare_mac_binaries(merged)
     if dest.exists():
         shutil.rmtree(dest)
-    os.replace(merged, dest)
+    paths.patiently(lambda: os.replace(merged, dest))
     shutil.rmtree(staging, ignore_errors=True)
 
 
@@ -797,7 +797,7 @@ def _move(src: Path, dst: Path) -> None:
     os.rename(src, dst)
 
 
-def _job_of(model_id: str) -> str | None:
+def job_of(model_id: str) -> str | None:
     """"running" or "paused" when a download of this model is not finished."""
     with _LOCK:
         return next((_JOBS[j]["state"] for j in _ORDER if _JOBS[j]["state"] in ("running", "paused")
@@ -808,7 +808,8 @@ def remove_model(model_id: str) -> None:
     """Take a model away: its files wait in models/.removed, its settings entry in settings["removed"], for UNDO_S seconds.
     Refuses while it is running, loading or downloading.
 
-    Raises OSError when its files cannot be moved (one of them is in use); nothing has changed then."""
+    Raises OSError when its files cannot be moved (one of them is in use) or the settings cannot be saved; the model is
+    still there then. Only on a full drive some of its files may be gone already."""
     import custom
     try:
         import runner
@@ -818,7 +819,7 @@ def remove_model(model_id: str) -> None:
             raise RuntimeError("This model is being loaded. Wait until it is ready, then stop it before removing it.")
     except ImportError:
         pass
-    job = _job_of(model_id)
+    job = job_of(model_id)
     if job:
         raise RuntimeError("The download of this model is paused. Cancel it first." if job == "paused"
                            else "This model is still downloading. Cancel the download first.")
@@ -857,8 +858,14 @@ def remove_model(model_id: str) -> None:
             for e in failed if isinstance(failed, list) else []:
                 if isinstance(e, dict) and e.get("kind") == "model" and str(e.get("target")).split("/")[0] == model_id:
                     _drop_entry(s, "model", e["target"])
-            paths.save_settings(s)
-            custom.remove_entry(model_id)
+            try:
+                paths.save_settings(s)
+                custom.remove_entry(model_id)
+            except OSError:                         # else the files would be deleted later, without an Undo
+                if moved and undo:
+                    _move(_waiting(folder), folder)
+                    paths.save_settings(before)
+                raise
         if not undo:
             return
         try:
@@ -899,7 +906,7 @@ def restore_model(model_id: str) -> None:
         gone = RuntimeError("This can no longer be undone. Download the model again.")
         if not isinstance(model_id, str) or model_id not in _UNDO:
             raise gone
-        if _job_of(model_id):
+        if job_of(model_id):
             raise RuntimeError("This model is being downloaded again, so there is nothing to undo.")
         folder = _model_folder(_root(), model_id)
         with paths.SETTINGS_LOCK:
