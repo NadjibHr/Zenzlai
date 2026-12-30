@@ -351,6 +351,7 @@ def generic_recipe(weights_bytes):
         "optional_args": [
             {"args": ["--load-mode", "none"], "probe": "--load-mode"},
             {"args": ["--fit", "on"], "probe": "--fit"},
+            {"args": ["--cache-ram", "2048"], "probe": "--cache-ram"},
             {"args": ["--reasoning-budget", "4096"], "probe": "--reasoning-budget"},
         ],
         "sampling": [],

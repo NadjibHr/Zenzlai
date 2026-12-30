@@ -32,6 +32,13 @@ SMALL_SPILL_FRACTION = 0.15
 SPILL_USABLE_FRACTION = 0.85
 MOE_MIN_GPU_SHARE = 0.52
 
+# What must stay free for everything else on a Windows PC. Below the first limit a model is suggested only with a caution,
+# below the second one never. The limits shrink with the memory.
+RAM_CAUTION_MB, RAM_LOW_MB = 12 * 1024, 6 * 1024
+SYSTEM_RAM_MB = 16 * 1024          # Windows and the programs that are always open; at most half of the memory
+CONVERSATION_CACHE_MB = 2048       # "--cache-ram" of every recipe
+EXPERT_CACHE = "--moe-cache-mib"   # takes this much of the card, so as much more of the model goes to normal memory
+
 # Versions squeezed to 1 or 2 bits lose too much for the model's published scores to describe them.
 TWO_BIT = re.compile(r"(?:^|-)I?Q[12]_", re.I)
 
@@ -90,6 +97,40 @@ def _moe_stays_fast(need: int, hw: dict, fast_ceiling: int, slow_ceiling: int) -
     if hw.get("backend") == "metal" or fast_ceiling <= 0 or need > slow_ceiling:
         return False
     return fast_ceiling >= need * MOE_MIN_GPU_SHARE
+
+
+def ram_limits(ram_mb: int) -> tuple[int, int]:
+    """(caution below, low below) in MB."""
+    return min(RAM_CAUTION_MB, ram_mb * 3 // 8), min(RAM_LOW_MB, ram_mb * 3 // 16)
+
+
+def ram_left(need: int, recipe: dict, hw: dict) -> tuple[int | None, str]:
+    """(MB of normal memory left for everything else, "ok" / "caution" / "low"). A Mac has one memory for everything and
+    its own reserve in _ceilings, so it is not judged here."""
+    ram = int(hw.get("ram_mb") or 0)
+    if not ram or hw.get("backend") == "metal":
+        return None, "ok"
+    free = ram - min(SYSTEM_RAM_MB, ram // 2) - CONVERSATION_CACHE_MB
+    card = max(0, int(hw.get("gpu_budget_mb") or 0))
+    over = max(0, need - card)
+    expert = 0
+    for group in recipe.get("optional_args") or []:
+        args = group.get("args") or []
+        if card and over and EXPERT_CACHE in args:
+            expert = int(args[args.index(EXPERT_CACHE) + 1])
+    # need_mb is on the safe side: a model measured at 11 % over the card left as much memory free as one inside it.
+    if card and not expert and over <= need * SMALL_SPILL_FRACTION:
+        return free, "ok"
+    left = free - over - expert
+    caution, low = ram_limits(ram)
+    return left, "ok" if left >= caution else "caution" if left >= low else "low"
+
+
+def ram_note(left_mb: int | None, level: str) -> str | None:
+    if level == "ok" or left_mb is None:
+        return None
+    amount = f"about {left_mb / 1024:.0f} GB" if left_mb >= 1024 else "almost no memory"
+    return f"Leaves {amount} for everything else on this PC."
 
 
 def _est_ctx(variant: dict, recipe: dict, ceiling: int) -> int:
@@ -163,6 +204,7 @@ def evaluate_variant(model: dict, variant: dict, hw: dict) -> dict:
     else:
         verdict, ceiling = "no", 0
     mmproj = variant.get("mmproj") or {}
+    left, level = ram_left(need, recipe, hw)
     return {
         "variant_id": variant.get("id"),
         "verdict": verdict,
@@ -170,20 +212,30 @@ def evaluate_variant(model: dict, variant: dict, hw: dict) -> dict:
         "need_mb": need,
         "est_ctx": _est_ctx(variant, recipe, ceiling) if verdict != "no" else None,
         "download_bytes": int(variant.get("size_bytes", 0)) + int(mmproj.get("size_bytes", 0) if mmproj else 0),
+        "ram_left_mb": left,
+        "ram_level": level,
+        "ram_note": ram_note(left, level),
     }
 
 
 def evaluate(catalog: dict, hw: dict) -> list[dict]:
-    """One entry per catalogue model, in catalogue order."""
+    """One entry per catalogue model, in catalogue order.
+
+    best_quality and fastest are None when no version runs here, and also when each one leaves the PC too little memory.
+    """
     results = []
     for model in catalog.get("models") or []:
         variants = model.get("variants") or []
         evals = [evaluate_variant(model, v, hw) for v in variants]
         by_id = {v.get("id"): v for v in variants}
 
-        def pick(verdict: str, key) -> str | None:
-            ok = [e for e in evals if e["verdict"] == verdict]
-            return max(ok, key=key)["variant_id"] if ok else None
+        def pick(key) -> str | None:
+            for level in ("ok", "caution"):          # memory first: a fast model is no use when the PC stops responding
+                for verdict in ("fast", "slow"):
+                    fits = [e for e in evals if e["verdict"] == verdict and e["ram_level"] == level]
+                    if fits:
+                        return max(fits, key=key)["variant_id"]
+            return None
 
         def rank(e):
             return by_id[e["variant_id"]].get("quality_rank", 0)
@@ -191,10 +243,8 @@ def evaluate(catalog: dict, hw: dict) -> list[dict]:
         def smallness(e):
             return -e["download_bytes"]
 
-        best = pick("fast", rank) or pick("slow", rank)
-        fastest = pick("fast", smallness) or pick("slow", smallness)
         results.append({"model_id": model.get("id"), "variants": evals,
-                        "best_quality": best, "fastest": fastest})
+                        "best_quality": pick(rank), "fastest": pick(smallness)})
     return results
 
 
@@ -202,22 +252,27 @@ def smartest(catalog: dict, evaluation: list[dict]) -> dict | None:
     """The most intelligent model for this machine, from the catalogue's "intelligence" levels.
 
     The highest level that runs fast, else the highest that works slower. "slower" names a smarter
-    model that only works slower. Models without a level, uncensored ones and the user's own are never picked.
+    model that only works slower. Models without a level, uncensored ones and the user's own are never picked,
+    nor a version that leaves little memory; only on a PC where every one does, those with a caution count.
     """
     by_id = {e.get("model_id"): e for e in evaluation}
-    top: dict = {}
-    for model in catalog.get("models") or []:
-        level = model.get("intelligence")
-        if not level or model.get("uncensored") or model.get("custom"):
-            continue
-        verdicts = {e["variant_id"]: e["verdict"] for e in (by_id.get(model.get("id")) or {}).get("variants") or []}
-        usable = [v for v in model.get("variants") or [] if not TWO_BIT.search(v.get("quant") or "")]
-        for verdict in ("fast", "slow"):
-            fits = [v for v in usable if verdicts.get(v.get("id")) == verdict]
-            if fits and (verdict not in top or level > top[verdict][0]):
-                best = max(fits, key=lambda v: v.get("quality_rank", 0))
-                top[verdict] = (level, {"model_id": model["id"], "variant_id": best["id"]})
-    if not top:
+    for ram_level in ("ok", "caution"):
+        top: dict = {}
+        for model in catalog.get("models") or []:
+            level = model.get("intelligence")
+            if not level or model.get("uncensored") or model.get("custom"):
+                continue
+            verdicts = {e["variant_id"]: e["verdict"] for e in (by_id.get(model.get("id")) or {}).get("variants") or []
+                        if e["ram_level"] == ram_level}
+            usable = [v for v in model.get("variants") or [] if not TWO_BIT.search(v.get("quant") or "")]
+            for verdict in ("fast", "slow"):
+                fits = [v for v in usable if verdicts.get(v.get("id")) == verdict]
+                if fits and (verdict not in top or level > top[verdict][0]):
+                    best = max(fits, key=lambda v: v.get("quality_rank", 0))
+                    top[verdict] = (level, {"model_id": model["id"], "variant_id": best["id"]})
+        if top:
+            break
+    else:
         return None
     verdict = "fast" if "fast" in top else "slow"
     level, pick = top[verdict]

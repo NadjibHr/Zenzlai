@@ -134,6 +134,12 @@ def model_by_id(cat, model_id):
     return next((m for m in cat.get("models", []) if m.get("id") == model_id), None)
 
 
+def memory_note(model, variant_id):
+    """What an installed model leaves free, in words, or None when that is enough or not known."""
+    variant = next((v for v in model.get("variants") or [] if v.get("id") == variant_id), None)
+    return recommend.evaluate_variant(model, variant, hw())["ram_note"] if variant else None
+
+
 def installed_models(s=None):
     s = settings() if s is None else s
     known = {}
@@ -155,7 +161,7 @@ def installed_models(s=None):
                     "tuned": bool(e.get("tuned")), "ctx": e.get("ctx"), "gen_tps": meas.get("gen_tps"), "intelligence": cm.get("intelligence"),
                     "quality": q if isinstance(q, dict) and q else None,
                     # extras used by the Models page
-                    "variant_id": e.get("variant_id"), "prompt_tps": meas.get("prompt_tps"), "load_s": meas.get("load_s"),
+                    "variant_id": e.get("variant_id"), "ram_note": memory_note(cm, e.get("variant_id")), "prompt_tps": meas.get("prompt_tps"), "load_s": meas.get("load_s"),
                     "quiz_tests": {"offered": quiz.offered_tests(e), "default": quiz.default_tests(e)}})
     return out
 

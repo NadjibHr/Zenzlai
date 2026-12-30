@@ -486,6 +486,7 @@
             m.custom ? h("span", { class: "badge custom", text: "Custom" }) : null,
             m.tuned ? null : h("span", { class: "badge notopt", tabindex: "0", title: "Not optimised yet: this model runs with safe default settings. Press Optimise to tune it for this computer.", text: "Not optimised" })),
           h("p", { class: "own-use", text: LA.roleWords(m) }),
+          m.ram_note ? h("p", { class: "ram-note", text: m.ram_note }) : null,
           info.quant ? h("span", { class: "v-line", text: info.quant + (info.bytes ? " · " + F.gb(info.bytes) : "") }) : null,
           m.custom && m.repo ? h("p", { class: "repo-line", text: "huggingface.co/" + m.repo }) : null),
         h("dl", { class: "facts" }, fact("Speed", ...speed),

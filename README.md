@@ -25,6 +25,7 @@ Nothing you type is sent to the internet.
 
 - Detects your processor, memory, graphics card and free disk space
 - Shows a catalogue of 18 models with one recommended version each for *your* machine and a verdict: **Fast**, **Works, slower** or **Won't fit**, with the reason in plain words. The other versions are one click away.
+- Keeps memory free for your other programs (Windows). On a computer with 32 GB, a model that would leave less than about 12 GB free is shown with a caution, and one that would leave less than 6 GB is never suggested. You can still install it. With less memory, the limits are lower
 - Names the **most intelligent model your computer can run**, and lets you choose just that one with one click. The ranking uses test scores published by the makers of the models; models without comparable scores are not ranked
 - Suggests a sensible first selection: one model each for code, reasoning, everyday chat and pictures
 - Includes uncensored models, never selected unless you tick them yourself

@@ -33,12 +33,10 @@
       return (ev[vid] && ev[vid].download_bytes) || (v ? v.size_bytes + ((v.mmproj || {}).size_bytes || 0) : 0);
     };
     const verdictOf = (mid, vid) => ((byModel[mid].ev[vid] || {}).verdict) || "no";
-    /* the recommended version: best quality that is Fast; else the best that works slower; else none */
+    /* the version shown first: the server's suggestion; when it has none, the smallest that runs, with its warning */
     function recommended(m) {
-      const e = m.evaluation;
-      if (e.best_quality && verdictOf(m.id, e.best_quality) === "fast") return e.best_quality;
-      const slow = m.variants.filter((v) => verdictOf(m.id, v.id) === "slow").sort((a, b) => (b.quality_rank || 0) - (a.quality_rank || 0));
-      return slow.length ? slow[0].id : null;
+      const runs = m.variants.filter((v) => verdictOf(m.id, v.id) !== "no").sort((a, b) => bytesOf(m.id, a.id) - bytesOf(m.id, b.id));
+      return m.evaluation.best_quality || (runs.length ? runs[0].id : null);
     }
 
     function preselect() {
@@ -50,7 +48,7 @@
           if (m.custom) return false;               // models added by hand are never chosen for the user
           const primary = (m.roles || [])[0] === role;
           const best = m.evaluation.best_quality;
-          return primary && !m.uncensored && best && verdictOf(m.id, best) === "fast" && !m.installed_variant;
+          return primary && !m.uncensored && best && verdictOf(m.id, best) === "fast" && byModel[m.id].ev[best].ram_level === "ok" && !m.installed_variant;
         });
         if (!pick) continue;
         const size = bytesOf(pick.id, pick.evaluation.best_quality);
@@ -113,7 +111,7 @@
     function radio(m, v, recId) {
       const x = byModel[m.id].ev[v.id] || { verdict: "no", reason: "" };
       const have = m.installed_variant === v.id;
-      const size = bytesOf(m.id, v.id), isRec = recId === v.id;
+      const size = bytesOf(m.id, v.id), isRec = recId === v.id && m.evaluation.best_quality === v.id;
       const input = h("input", { type: "radio", name: m.id, "aria-label": `${m.name}, ${F.gb(size)}, ${v.quant}, ${VERDICT[x.verdict]}${isRec ? ", recommended" : ""}` });
       if (x.verdict === "no" || have) input.disabled = true;
       input.checked = have ? false : sel.get(m.id) === v.id;
@@ -136,7 +134,7 @@
         verdictMark(x),
         have ? h("span", { class: "badge have", text: "Installed" }) : null,
         hint ? h("span", { class: "v-hint", text: hint }) : null);
-      const reason = x.reason ? h("span", { class: "v-reason", text: x.reason }) : null;
+      const reason = x.reason ? h("span", { class: "v-reason" }, x.reason, x.verdict !== "no" && x.ram_note ? h("span", { class: "ram-note", text: " " + x.ram_note }) : null) : null;
       const label = h("label", { class: "variant" + (x.verdict === "no" ? " is-no" : "") + (have ? " is-have" : ""), title: x.reason || null }, input, main, reason);
       return h("li", null, label);
     }
@@ -170,9 +168,9 @@
       if (recId) {
         const { x, have, size, input } = radio(m, m.variants.find((v) => v.id === recId), recId);
         version = [h("label", { class: "pick-size", title: x.reason || null }, input, h("span", { class: "v-size", text: F.gb(size) })),
-          h("span", { class: "v-sub" }, h("span", { text: "Recommended" }), have ? h("span", { class: "badge have", text: "Installed" }) : null)];
+          h("span", { class: "v-sub" }, e.best_quality ? h("span", { text: "Recommended" }) : null, have ? h("span", { class: "badge have", text: "Installed" }) : null)];
         verdict = verdictMark(x);
-        why = h("span", { title: x.reason || null, text: shortReason(x) });
+        why = x.ram_note ? h("span", { class: "ram-note", title: x.reason || null, text: x.ram_note }) : h("span", { title: x.reason || null, text: shortReason(x) });
       } else {
         const why0 = ((byModel[m.id].ev[(sorted[0] || {}).id]) || {}).reason || "";
         version = h("span", { class: "v-none", text: "Won't fit on this computer" });

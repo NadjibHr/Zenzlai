@@ -30,8 +30,8 @@
 .row-actions { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
 .row-actions .spacer { margin-left: auto; }
 .note { font: 400 .875rem/1.45 var(--font); color: var(--ink2); }
-.note.warn, .tot-text .repl, .warn { color: var(--ink); }
-.note.warn::before, .tot-text .repl::before, .mrow .warn::before, .dl.stalled .state-word::before {
+.note.warn, .tot-text .repl, .warn, .ram-note { color: var(--ink); }
+.note.warn::before, .tot-text .repl::before, .mrow .warn::before, .ram-note::before, .dl.stalled .state-word::before {
   content: ""; display: inline-block; width: .75rem; height: .6875rem; margin-right: .375rem; background: var(--warn); clip-path: var(--mark-warn);
 }
 .note.bad { color: var(--bad); }

@@ -21,9 +21,6 @@ Author: Zenzlawi
 """
 import datetime
 import json
-import os
-import re
-import subprocess
 import sys
 import threading
 import urllib.request
@@ -75,47 +72,11 @@ _order = []
 _jobs_lock = threading.Lock()
 _active = None             # id of the job being run
 _cancel = {}               # job id -> threading.Event
-_flags_cache = {}
+_parse_help, supported_flags = runner.parse_help, runner.supported_flags
 
 
 class Cancelled(Exception):
     pass
-
-
-# ---------------------------------------------------------------- engine options
-
-def _parse_help(text):
-    """Every option name that starts a line at column 0 in llama-server's --help."""
-    flags = set()
-    for line in text.splitlines():
-        if not re.match(r"-{1,2}[A-Za-z]", line):
-            continue
-        head = re.split(r"(?<=[^,\s])\s{2,}", line.rstrip(), maxsplit=1)[0]   # "-c,    --ctx-size N   text"
-        for part in head.split(","):
-            tok = part.strip().split(" ")[0]
-            if re.fullmatch(r"-{1,2}[A-Za-z][\w-]*", tok):
-                flags.add(tok)
-    return flags
-
-
-def supported_flags():
-    """Options the installed engine accepts (read once from --help; nothing is loaded)."""
-    cmd = runner.engine_command()
-    if not cmd:
-        return set()
-    key = tuple(cmd)
-    if key in _flags_cache:
-        return set(_flags_cache[key])
-    kw = {"creationflags": 0x08000000} if os.name == "nt" else {}     # CREATE_NO_WINDOW
-    try:
-        out = subprocess.run(cmd + ["--help"], capture_output=True, text=True, errors="replace",
-                             timeout=60, stdin=subprocess.DEVNULL, **kw)
-        flags = _parse_help((out.stdout or "") + "\n" + (out.stderr or ""))
-    except Exception:
-        flags = set()
-    if flags:
-        _flags_cache[key] = flags
-    return set(flags)
 
 
 # ---------------------------------------------------------------- jobs API

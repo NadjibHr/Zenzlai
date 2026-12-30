@@ -7,6 +7,7 @@ Author: Zenzlawi
 """
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -24,6 +25,8 @@ DEFAULT_PORT = 8792
 POLL_S = 0.25
 RETRY_PAUSE_S = 2.0          # pause before the single retry after a crash while loading
 GRACEFUL_S = 5.0             # time given to the engine to exit on its own before it is forced
+CACHE_RAM_MIB = "2048"       # normal memory for earlier conversations; the engine's own default is 8 GB
+HELP_TIMEOUT_S = 10          # stop() waits for a start(), so this one must be short
 
 _lock = threading.RLock()
 _abort = threading.Event()   # set by stop() so a start() that is still loading gives up at once
@@ -32,6 +35,7 @@ _model_id = None             # model served by _proc once it answered /health
 _loading_id = None           # model being loaded right now
 _port = DEFAULT_PORT
 _log_path = None
+_flags_cache = {}            # engine command -> the options it knows
 _spawns = 0                  # number of engine processes started since import (the tuner counts its budget with it)
 
 
@@ -87,6 +91,48 @@ def engine_command(settings=None):
     if exe is None or not Path(exe).is_file():
         return None
     return [str(exe)]
+
+
+def parse_help(text):
+    """Every option name that starts a line at column 0 in llama-server's --help."""
+    flags = set()
+    for line in text.splitlines():
+        if not re.match(r"-{1,2}[A-Za-z]", line):
+            continue
+        head = re.split(r"(?<=[^,\s])\s{2,}", line.rstrip(), maxsplit=1)[0]   # "-c,    --ctx-size N   text"
+        for part in head.split(","):
+            tok = part.strip().split(" ")[0]
+            if re.fullmatch(r"-{1,2}[A-Za-z][\w-]*", tok):
+                flags.add(tok)
+    return flags
+
+
+def supported_flags(timeout=60):
+    """Options the installed engine accepts (read once from --help; nothing is loaded)."""
+    cmd = engine_command()
+    if not cmd:
+        return set()
+    key = tuple(cmd)
+    if key in _flags_cache:
+        return set(_flags_cache[key])
+    kw = {"creationflags": 0x08000000} if IS_WINDOWS else {}     # CREATE_NO_WINDOW
+    try:
+        out = subprocess.run(cmd + ["--help"], capture_output=True, text=True, errors="replace",
+                             timeout=timeout, stdin=subprocess.DEVNULL, **kw)
+        flags = parse_help((out.stdout or "") + "\n" + (out.stderr or ""))
+    except Exception:
+        flags = set()
+    if flags:
+        _flags_cache[key] = flags
+    return set(flags)
+
+
+def _cache_limit(args):
+    """The limit for models whose settings were saved before the catalogue had it. Only when the engine lists the
+    option: one that it does not know would stop every model from starting."""
+    if any(str(a).split("=")[0] in ("--cache-ram", "-cram") for a in args) or "--cache-ram" not in supported_flags(HELP_TIMEOUT_S):
+        return []
+    return ["--cache-ram", CACHE_RAM_MIB]
 
 
 def _resolve_exe(name):
@@ -408,6 +454,7 @@ def start(model_id, extra_args=None, args_override=None, timeout=300, should_abo
             logs = _logs_dir()
             _log_path = logs / "engine.log"
             _loading_id = model_id
+            args += _cache_limit(args)
             tries = 0
             while True:
                 tries += 1

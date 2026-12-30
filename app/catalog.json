@@ -324,6 +324,13 @@
           },
           {
             "args": [
+              "--cache-ram",
+              "2048"
+            ],
+            "probe": "--cache-ram"
+          },
+          {
+            "args": [
               "--fit-target",
               "128"
             ],
@@ -470,6 +477,13 @@
           },
           {
             "args": [
+              "--cache-ram",
+              "2048"
+            ],
+            "probe": "--cache-ram"
+          },
+          {
+            "args": [
               "--fit-target",
               "128"
             ],
@@ -594,6 +608,13 @@
               "on"
             ],
             "probe": "--fit"
+          },
+          {
+            "args": [
+              "--cache-ram",
+              "2048"
+            ],
+            "probe": "--cache-ram"
           },
           {
             "args": [
@@ -743,6 +764,13 @@
               "on"
             ],
             "probe": "--fit"
+          },
+          {
+            "args": [
+              "--cache-ram",
+              "2048"
+            ],
+            "probe": "--cache-ram"
           },
           {
             "args": [
@@ -1233,6 +1261,13 @@
           },
           {
             "args": [
+              "--cache-ram",
+              "2048"
+            ],
+            "probe": "--cache-ram"
+          },
+          {
+            "args": [
               "--reasoning-budget",
               "4096"
             ],
@@ -1450,6 +1485,13 @@
           },
           {
             "args": [
+              "--cache-ram",
+              "2048"
+            ],
+            "probe": "--cache-ram"
+          },
+          {
+            "args": [
               "--reasoning",
               "on"
             ],
@@ -1565,6 +1607,13 @@
           },
           {
             "args": [
+              "--cache-ram",
+              "2048"
+            ],
+            "probe": "--cache-ram"
+          },
+          {
+            "args": [
               "--reasoning",
               "on"
             ],
@@ -1676,6 +1725,13 @@
               "on"
             ],
             "probe": "--fit"
+          },
+          {
+            "args": [
+              "--cache-ram",
+              "2048"
+            ],
+            "probe": "--cache-ram"
           }
         ],
         "sampling": [
@@ -2009,6 +2065,13 @@
           },
           {
             "args": [
+              "--cache-ram",
+              "2048"
+            ],
+            "probe": "--cache-ram"
+          },
+          {
+            "args": [
               "--reasoning",
               "on"
             ],
@@ -2124,6 +2187,13 @@
           },
           {
             "args": [
+              "--cache-ram",
+              "2048"
+            ],
+            "probe": "--cache-ram"
+          },
+          {
+            "args": [
               "--reasoning",
               "on"
             ],
@@ -2236,6 +2306,13 @@
               "on"
             ],
             "probe": "--fit"
+          },
+          {
+            "args": [
+              "--cache-ram",
+              "2048"
+            ],
+            "probe": "--cache-ram"
           },
           {
             "args": [
@@ -2359,6 +2436,13 @@
               "on"
             ],
             "probe": "--fit"
+          },
+          {
+            "args": [
+              "--cache-ram",
+              "2048"
+            ],
+            "probe": "--cache-ram"
           },
           {
             "args": [
