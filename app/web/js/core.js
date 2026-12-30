@@ -170,8 +170,9 @@
       from.setAttribute("aria-expanded", String(e.newState === "open"));
       if (e.newState !== "open") return;
       const r = from.getBoundingClientRect(), up = r.top > innerHeight - r.bottom;
+      const wide = parseFloat(getComputedStyle(p).getPropertyValue("--w")) * parseFloat(getComputedStyle(document.documentElement).fontSize);
       Object.assign(p.style, {
-        left: `min(${Math.max(8, r.left)}px, 100vw - min(var(--w), 100vw - 1rem) - .5rem)`,
+        left: r.left + wide > innerWidth - 8 ? `max(.5rem, ${r.right}px - min(var(--w), 100vw - 1rem))` : Math.max(8, r.left) + "px",
         top: up ? "auto" : r.bottom + 6 + "px", bottom: up ? innerHeight - r.top + 6 + "px" : "auto",
         maxHeight: (up ? r.top : innerHeight - r.bottom) - 14 + "px",
       });

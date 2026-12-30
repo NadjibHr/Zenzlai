@@ -29,8 +29,10 @@
 /* ---------- conversation ---------- */
 #messages { display: grid; gap: 1.25rem; }
 .msg { min-width: 0; }
-.msg.user { display: grid; justify-items: end; gap: .375rem; margin-top: .75rem; }
-.msg.user .bubble { max-width: 85%; padding: .625rem 1rem; border-radius: 16px 16px 4px 16px; background: var(--raise); white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg.user { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(min(85%, 100% - 4.5rem)); grid-auto-flow: dense; justify-items: end; gap: .375rem; margin-top: .75rem; }
+.msg.user > * { grid-column: 1 / -1; }
+.msg.user > .bubble { grid-column: 2; }
+.msg.user .bubble { padding: .625rem 1rem; border-radius: 16px 16px 4px 16px; background: var(--raise); white-space: pre-wrap; overflow-wrap: anywhere; }
 .msg.user img { display: block; max-width: 14rem; max-height: 10rem; border-radius: 12px; }
 .msg.ai { display: grid; grid-template-columns: 2rem minmax(0, 1fr); gap: 0 .875rem; }
 .msg.ai > :not(.sign) { grid-column: 2; }
@@ -55,7 +57,7 @@
 .after .icon-btn .ic, .redo .icon-btn .ic { width: 1rem; height: 1rem; }
 .after .icon-btn:hover, .redo .icon-btn:hover { background: var(--raise); }
 .redo { display: flex; gap: .125rem; }
-.msg.user .redo { margin-top: -.25rem; }
+.msg.user > .redo { grid-column: 1; align-self: end; margin-bottom: .25rem; }
 .copied { font-size: .8125rem; color: var(--ink2); }
 .copied:empty { display: none; }
 .change { display: grid; gap: .5rem; width: min(100%, 34rem); padding: .75rem; border: 1px solid var(--edge); border-radius: 16px 16px 4px 16px; background: var(--raise); }

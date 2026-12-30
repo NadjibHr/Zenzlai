@@ -779,7 +779,7 @@
   function setSend(streaming) {
     $("send").classList.toggle("stop", streaming); $("send").setAttribute("aria-label", streaming ? "Stop answering" : "Send");
     $("send").title = streaming ? "Stop" : "Send"; icon("sendIcon", streaming ? "stop" : "up"); $("send").disabled = false;
-    paintCompact(); paintRedo();
+    paintCompact(); paintRedo(); if (!streaming) scrollDown();
   }
 
   /* ---------- compact: the model summarises the conversation, which then continues from the summary and the last exchange ---------- */

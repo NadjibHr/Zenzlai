@@ -473,8 +473,8 @@
   }
   function triedBox(m) {
     const got = M.tried, shut = h("button", { class: "btn small", type: "button", "data-k": "tried-close", onclick: () => { M.triedAsk = null; M.sig = ""; renderInstalled(); toMenu(m); } }, "Close");
-    if (M.opened) setTimeout(() => { const b = LA.$("mvInstalled").querySelector('[data-k="tried-close"]'); if (b) b.focus(); }, 0);      // looked up: the answer may have come and the box been built again
-    M.opened = false;
+    if (M.opened) setTimeout(() => { const b = LA.$("mvInstalled").querySelector('[data-k="tried-close"]'); if (b) { b.focus({ preventScroll: true }); b.parentElement.scrollIntoView({ block: "nearest" }); } }, 0);      // looked up: the answer may have come and the box been built again
+    if (got) M.opened = false;
     return h("div", { class: "size-ask", role: "group", "aria-label": "What was tried for " + m.name },
       !got ? h("p", { text: "Reading what was tried…" }) : got.error ? h("p", { class: "note bad", role: "alert", text: got.error }) : [LA.Catalog.tried(m, got.trials), got.date ? h("p", { class: "caption", text: `Measured on ${got.date}.` }) : null], shut);
   }
@@ -559,7 +559,7 @@
     if (st.installed.some((m) => m.quality)) after.append(h("p", { class: "q-note", text: ROUGH }));
     if (after.childNodes.length) el.append(after);
     const again = had && el.querySelector(`[data-k="${had}"]`);
-    if (again) again.focus();
+    if (again) again.focus({ preventScroll: true });
   }
 
   const haveSig = () => LA.state.installed.map((m) => m.model_id + ":" + m.variant_id).join("|") + "|" + LA.state.voice.installed + "|" + (LA.state.removed || []).map((m) => m.model_id).join("|");      // one that was forgotten comes back to the list with Undo

@@ -132,9 +132,9 @@
     show();
   }
   /* The buttons that leave this step without a download. */
-  function wayOut() {
+  function wayOut(back) {
     const st = LA.state, d = st.downloads || {}, noEngine = st.engine === false && st.installed.length > 0;
-    const out = [h("button", { class: "btn", type: "button", onclick: () => W.go(0) }, "Back")];
+    const out = [h("button", { class: "btn", type: "button", onclick: () => W.go(back) }, "Back")];
     if (d.running || d.paused || noEngine || myJobs().some((j) => OPEN.includes(j.state))) out.push(h("button", { class: "btn quiet", type: "button", onclick: () => W.go(2) }, "Show the downloads"));
     if (st.installed.length && !noEngine) out.push(h("button", { class: "btn quiet", type: "button", onclick: () => W.go(3) }, "Continue without downloading"));
     return out;
@@ -182,7 +182,7 @@
       return h("label", null, input, h("span", { class: "gls" }, s.models.map((x) => LA.sign(model(x), 44))), h("b", { text: s.title }),
         h("span", { class: "caption" }, about[s.id](s), h("span", { class: "names", text: s.models.map((x) => model(x).name).join(", ") }), caution(s) ? h("span", { class: "ram-note", text: caution(s) }) : null), h("span", { class: "v-size", text: F.gb(s.bytes) }));
     }));
-    const out = wayOut();
+    const out = wayOut(0);
     holder.append(set, data.voice.choice && !data.voice.installed ? LA.Catalog.voiceOption(data, voice, (on) => { voice = on; paint(); }) : "", msg,
       h("div", { class: "row-actions wz-foot" }, sum, h("span", { class: "spacer" }), out, h("button", { class: "btn", type: "button", onclick: () => { oneByOne(LA.clear(holder), data); body().focus(); } }, "Choose models one by one"), go));
     paint();
@@ -193,7 +193,7 @@
     if (!runs) holder.append(h("div", { class: "error-box" }, h("p", { text: "None of the models in the catalogue fit this computer's memory. You can still look at the list, but nothing can be downloaded. A computer with more memory, or free space for more, is needed." })));
     else if (!(data.starters || []).length) holder.append(h("p", { class: "note warn", text: "Every model leaves this computer very little memory for other programs, so none is suggested. The smallest ones are the best to try." }));
     W.shop = LA.Catalog.shop(holder, data, { onGet: install });
-    holder.append(h("div", { class: "row-actions wz-foot" }, wayOut()));
+    holder.append(h("div", { class: "row-actions wz-foot" }, wayOut((data.starters || []).length ? 1 : 0)));
   }
 
   /* ================= 3. Download ================= */
@@ -219,11 +219,11 @@
   }
   function toOptimise() { W.fromDownload = true; W.go(3); }       // only this way in starts optimising by itself
   function retry() {
-    const sel = W.selection || {}, want = {}, of = (kind, state) => myJobs().filter((j) => j.kind === kind && j.state === state);      // the choice is missing in a new window: then the failed ones say it
+    const sel = W.selection || {}, want = {}, of = (kind, ...states) => myJobs().filter((j) => j.kind === kind && states.includes(j.state));      // the choice is missing in a new window: then the failed ones say it
     of("model", "error").forEach((j) => { const [model_id, variant_id] = j.target.split("/"); want[model_id] = { model_id, variant_id }; });
     (sel.models || []).forEach((x) => { want[x.model_id] = x; });
-    of("model", "paused").forEach((j) => { delete want[j.target.split("/")[0]]; });
-    LA.api("/api/install", { models: Object.values(want), voice: (!!sel.voice || of("voice", "error").length > 0) && !of("voice", "paused").length }).then((r) => {
+    of("model", "paused", "running").forEach((j) => { delete want[j.target.split("/")[0]]; });
+    LA.api("/api/install", { models: Object.values(want), voice: (!!sel.voice || of("voice", "error").length > 0) && !of("voice", "paused", "running").length }).then((r) => {
       W.jobIds = [...new Set(W.jobIds.concat(r.job_ids || []))]; remember(); LA.kick();
     }).catch((e) => LA.toast(e.message, true));
   }
@@ -265,6 +265,7 @@
     if (active) {
       foot.append(h("span", { class: "note", text: "Downloading… keep this window open." }));
       if (waiting) foot.append(waiting);
+      if (failed) foot.append(h("p", { class: "note bad", text: `${failed} download${failed > 1 ? "s" : ""} did not finish.` }), h("button", { class: "btn small", type: "button", onclick: retry }, "Try again"));
     } else if (failed) {
       const engineOnly = failed === 1 && noEngine && jobs.some((j) => j.kind === "engine" && j.state === "cancelled");
       foot.append(h("p", { class: "note bad", text: engineOnly ? "You cancelled the AI engine. No model can run without it." : `${failed} download${failed > 1 ? "s" : ""} did not finish. Check your internet connection, then try again.` }));
