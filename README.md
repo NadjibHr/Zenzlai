@@ -24,11 +24,11 @@ Nothing you type is sent to the internet.
 **Picks models for your computer**
 
 - Detects your processor, memory, graphics card and free disk space
-- Shows a catalogue of 18 models with one recommended version each for *your* machine and a verdict: **Fast**, **Works, slower** or **Won't fit**, with the reason in plain words. The other versions are one click away.
-- Keeps memory free for your other programs (Windows). On a computer with 32 GB, a model that would leave less than about 12 GB free is shown with a caution, and one that would leave less than 6 GB is never suggested. You can still install it. With less memory, the limits are lower
-- Names the **most intelligent model your computer can run**, and lets you choose just that one with one click. The ranking uses test scores published by the makers of the models; models without comparable scores are not ranked
+- Shows a catalogue of 18 models, with a search and filters for code, reasoning, chat and pictures. Each has one menu with its sizes: the one that is best for *your* machine first, and a verdict for each: **Fast**, **Works, slower** or **Won't fit**, with the reason in plain words.
+- Keeps memory free for your other programs (Windows). On a computer with 32 GB, a model that would leave less than about 12 GB free is shown with a caution, and one that would leave less than 6 GB is never suggested. You can still install it, after a question. With less memory, the limits are lower
+- Names the **most intelligent model your computer can run**. The ranking uses test scores published by the makers of the models; models without comparable scores are not ranked
 - Starts with three simple choices: **Quick start** (one tiny model), **The smartest** (the best your computer can run) or **Everything** (one each for code, reasoning, chat and pictures). You can also choose the models one by one
-- Includes uncensored models, never selected unless you tick them yourself
+- Includes uncensored models, never selected unless you choose them yourself
 - Lets you add a model that is not in the catalogue: paste its Hugging Face address, pick a file, say what it is for. It is then downloaded, optimized and tested like the others.
 
 **Downloads and installs them**

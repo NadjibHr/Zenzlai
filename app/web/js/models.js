@@ -2,7 +2,7 @@
 (function () {
   "use strict";
   const LA = window.LA, h = LA.h, F = LA.fmt;
-  const M = (LA.models = { catalog: null, ids: [], tuneId: null, sig: "", catSig: "", built: false,
+  const M = (LA.models = { catalog: null, ids: [], tuneId: null, sig: "", catSig: "", built: false, keep: { q: "", on: new Set(), at: {} },
     quizId: null, quizAsk: null, quizPick: {}, quizStrict: {}, seenDone: new Set(), promptSig: "", promptErr: {}, promptBusy: null });
   const root = () => LA.$("modelsBody");
   const ROUGH = "Scores are rough: a short test like this can vary from one run to the next. Use it to tell good, average and weak apart, not to rank models precisely.";
@@ -70,7 +70,7 @@
     b.append(h("section", { id: "mvProgress", "aria-label": "Work in progress" }));
     b.append(h("section", { id: "mvPrompts", "aria-label": "Optimise new models", "aria-live": "polite" }));
     b.append(h("section", { id: "mvInstalled", "aria-label": "Installed models" }));
-    b.append(h("section", { id: "mvAdd", "aria-label": "Add models" }));
+    b.append(h("section", { id: "mvAdd", "aria-label": "Get more models" }));
     b.append(h("section", { id: "mvCustom", "aria-label": "Add a model from Hugging Face" }));
     b.append(h("section", { id: "mvComputer" }));
     b.append(h("footer", { class: "made", text: "Made by Zenzlawi" }));
@@ -513,39 +513,34 @@
     if (after.childNodes.length) el.append(after);
   }
 
+  const haveSig = () => LA.state.installed.map((m) => m.model_id + ":" + m.variant_id).join("|") + "|" + LA.state.voice.installed;
+  async function get(sel) {
+    const r = await LA.api("/api/install", sel);
+    M.ids = M.ids.concat(r.job_ids || []);
+    LA.toast(r.job_ids && r.job_ids.length ? "Download started. Progress is shown at the top of this page." : "This is already installed.");
+    await LA.kick(); goTop();
+    const row = [...root().querySelectorAll(".dl")].pop();
+    if (row) row.focus({ preventScroll: true });                    // the button that was pressed is off now
+  }
   async function loadCatalog(quiet) {
     const el = LA.$("mvAdd"); if (!el || M.loadingCat) return;
-    const view = document.querySelector(".models-view"), top = view ? view.scrollTop : 0;
-    if (!quiet) LA.clear(el).append(h("div", { class: "sec-title", text: "Add models" }), h("div", { class: "loading-box" }, h("span", { class: "spinner" }), "Checking which models fit this computer…"));
+    const view = document.querySelector(".models-view"), top = view ? view.scrollTop : 0, title = () => h("div", { class: "sec-title", text: "Get more" });
+    if (!quiet) LA.clear(el).append(title(), h("div", { class: "loading-box" }, h("span", { class: "spinner" }), "Checking which models fit this computer…"));
     M.loadingCat = true;
     try { M.catalog = await LA.api("/api/catalog"); }
     catch (e) {
       M.loadingCat = false;
       if (quiet) return;                                          // keep what is on screen; the next change tries again
-      LA.clear(el).append(h("div", { class: "sec-title", text: "Add models" }), h("div", { class: "error-box" }, h("p", { text: e.message }), h("button", { class: "btn", type: "button", onclick: loadCatalog }, "Try again")));
+      LA.clear(el).append(title(), h("div", { class: "error-box" }, h("p", { text: e.message }), h("button", { class: "btn", type: "button", onclick: () => loadCatalog() }, "Try again")));
       return;
     }
     M.loadingCat = false;
-    M.catSig = LA.state.installed.map((m) => m.model_id + ":" + m.variant_id).join("|") + "|" + LA.state.voice.installed;
+    M.catSig = haveSig();
     M.sig = "";
-    LA.clear(el).append(h("div", { class: "sec-title", text: "Add models or the voice model" }),
-      h("p", { class: "caption", text: "Pick as many as you like. A model you already have can be swapped for another version here; the old files are deleted." }));
-    const msg = h("p", { class: "note bad", role: "alert" });
-    el.append(msg);
-    const holder = h("div"); el.append(holder);
-    M.cat = LA.Catalog.mount(holder, M.catalog, {
-      actionLabel: "Download", flat: true, onForget: forget,
-      onAction: async (sel) => {
-        msg.textContent = "";
-        try {
-          const r = await LA.api("/api/install", sel);
-          M.ids = M.ids.concat(r.job_ids || []);
-          LA.toast(r.job_ids && r.job_ids.length ? "Download started. Progress is shown at the top of this page." : "Those are already installed.");
-          M.cat.reset();                                         // what was chosen is now being downloaded
-          await LA.kick(); window.scrollTo(0, 0); LA.$("modelsView").scrollTop = 0; document.querySelector(".models-view").scrollTop = 0;
-        } catch (e) { msg.textContent = e.message; }
-      },
-    });
+    const had = el.contains(document.activeElement) && document.activeElement.dataset.k;
+    LA.clear(el).append(title(), h("p", { class: "caption", text: "Each model starts with the size that suits this computer best." }));
+    M.cat = LA.Catalog.shop(el, M.catalog, { keep: M.keep, onGet: get, onForget: forget });
+    if (had) { const again = el.querySelector(`[data-k="${had}"]`); if (again) again.focus(); }
     if (view) view.scrollTop = top;
   }
 
@@ -559,9 +554,7 @@
   LA.models.onState = function () {
     if (!M.built || !LA.state) return;
     watchDownloads(); renderDownloads(); renderProgress(); renderPrompts(); renderInstalled(); LA.models.renderComputer();
-    const sig = LA.state.installed.map((m) => m.model_id + ":" + m.variant_id).join("|") + "|" + LA.state.voice.installed;
-    // rebuilding the list would wipe a choice in progress and move the page: wait until nothing is chosen
-    const chosen = M.cat ? M.cat.getSelection() : { models: [], voice: false };
-    if (M.catalog && M.catSig && sig !== M.catSig && !LA.state.busy && !chosen.models.length && !chosen.voice) loadCatalog(true);
+    if (M.cat) M.cat.update();
+    if (M.catalog && M.catSig && haveSig() !== M.catSig && !LA.state.busy && !(M.cat && M.cat.asking())) loadCatalog(true);     // an open question is answered first
   };
 })();
