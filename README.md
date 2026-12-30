@@ -2,6 +2,8 @@
 
 A tool for the lazy: it picks, downloads and tunes the AI models your computer can handle locally, so you don't have to.
 
+![The chat in dark colours: a question, the answer with a piece of code, and the kept conversations on the left](.github/pictures/chat.png)
+
 Running AI on your own computer normally means days of homework: working out which models fit your memory, finding the right engine for your graphics card, and trying command-line settings until it stops crashing and runs at a decent speed. Zenzlai does that part for you.
 
 **You do three things:** double-click the installer, tick the models you want, wait for the downloads.
@@ -20,6 +22,10 @@ Your questions, conversations and files are never sent to the internet.
 - No account, no subscription, no terminal commands on Windows (one on a Mac), works offline once installed
 
 ## What this tool does
+
+![The Models page in light colours: two installed models with their speed and memory, and the list of models to download](.github/pictures/models.png)
+
+*The conversations in the pictures are examples. The speeds were measured on a computer with a 16 GB NVIDIA card; yours will be different.*
 
 **Picks models for your computer**
 
