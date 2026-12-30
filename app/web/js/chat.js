@@ -437,9 +437,38 @@
     const el = put(x, aiBox(x)); el.querySelector(".text").append(h("span", { class: "thinking" }, h("span", { class: "tlabel", text: "Reading" })));
     scrollDown(); return el;
   }
-  const aiBox = (x) => h("div", { class: "msg ai" }, LA.sign(LA.model(x.model), 32), h("p", { class: "who", text: x.name }), h("div", { class: "text" }), h("div", { class: "stamp" }));
+  const aiBox = (x) => h("div", { class: "msg ai" }, LA.sign(LA.model(x.model), 32), h("p", { class: "who", text: x.name }), h("div", { class: "text" }), h("div", { class: "after" }, h("div", { class: "stamp" })));
   function stamp(el, x) {
     LA.clear(el.querySelector(".stamp")).append(...(x.end ? [x.end] : [x.speed ? Math.round(x.speed) + " tokens/s" : "", x.secs + " s"].filter(Boolean)).map((text) => h("span", { text })));
+    const row = el.querySelector(".after");
+    if (row && x.text && !row.querySelector(".icon-btn")) row.prepend(...copyBtn("Copy the answer", x.text));
+  }
+  const small = (icon, label, go) => h("button", { class: "icon-btn", type: "button", "aria-label": label, title: label, onclick: go }, LA.icon(icon));
+  async function copy(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch { /* not allowed here, or not there: the old way */ }
+    const at = document.activeElement, box = h("textarea", { class: "sr", tabindex: "-1", "aria-hidden": "true" });
+    let ok = false;
+    try { box.value = text; document.body.append(box); box.select(); ok = document.execCommand("copy"); } catch { /* said below */ }
+    box.remove(); at.focus();
+    return ok;
+  }
+  function copyBtn(label, text) {
+    const said = h("span", { class: "copied" });
+    let timer = 0;
+    return [small("copy", label, async () => {
+      said.textContent = (await copy(text)) ? "Copied" : "Could not copy";
+      clearTimeout(timer); timer = setTimeout(() => { said.textContent = ""; }, 1400);
+    }), said];
+  }
+  /* what the model thought: under one line that opens. It is never sent back to the model. */
+  function addThought(el, x) {
+    const box = h("details", { class: "think" }, h("summary", null, LA.icon("down"), h("span", { text: "Thoughts" })), h("p", { "aria-live": "off", text: x.thought }));      // not read aloud while it is written
+    el.querySelector(".text").before(box);
+    if (x.think !== undefined) thoughtDone(el, x);
+  }
+  function thoughtDone(el, x) {
+    el.querySelector(".think summary span").textContent = `Thought for ${Math.max(1, x.think)} s`;
+    el.querySelector(".think p").textContent = x.thought;
   }
   function notice(text, error, plain, details) {
     const el = h("div", { class: "notice" + (error ? " error" : plain ? " calm" : ""), role: error ? "alert" : null },
@@ -474,13 +503,18 @@
   async function send() {
     const text = $("input").value.trim();
     if (!text || S.busy) return;
-    const image = S.image, files = E.chips; S.busy = true; S.abort = new AbortController(); hint("");
+    const files = E.chips, me = { k: "me", text, files: files.map((f) => f.path), at: S.history.length, full: files.map(fileBlock).join("") + text };
+    if (S.image) me.pic = S.image;
     $("input").value = ""; autoGrow(); clearImage(); E.chips = []; paintChips();
-    const me = { k: "me", text, files: files.map((f) => f.path), at: S.history.length, full: files.map(fileBlock).join("") + text };
-    if (image) me.pic = image;
-    const userEl = addUser(me);
+    await run(me, files);
+  }
+  /* One question and its answer. With `old` it takes the place of that question, but only when everything is ready to start: until then nothing is taken back. */
+  async function run(me, files, old) {
+    const { text, pic: image } = me;
+    S.busy = true; S.abort = new AbortController(); hint("");
+    const userEl = old ? null : addUser(me);
     setSend(true);
-    let ai = null, details = null, back = false; const acc = { out: "" }, env = S.env || null;
+    let ai = null, details = null, back = false, note = ""; const acc = { out: "" }, env = S.env || null;
     try {
       let id = S.mode !== "auto" ? S.mode : S.convKey;
       if (!id || (image && !vision(id))) {
@@ -490,7 +524,7 @@
           stopped();
           if (!r.model_id) throw new Error(r.note || "No installed model can answer this.");
           id = r.model_id;
-          if (r.note) addNote(r.note);
+          if (old) note = r.note; else if (r.note) addNote(r.note);
         }
       }
       if (image && !vision(id)) throw new Error(`${LA.name(id)} cannot read pictures. Choose a model that reads pictures, or switch to Auto.`);
@@ -498,6 +532,12 @@
       S.convKey = id; LA.paintRail(); applyThinking(); paintInfo();
       await ensureModel(id);
       stopped();
+      if (old) {
+        const saved = takeBack(old);
+        addUser(me);
+        if (note) addNote(note);
+        if (saved) addNote("Files that were already changed stay changed.");
+      }
       S.history.push({ role: "user", content: image ? [{ type: "image_url", image_url: { url: image } }, { type: "text", text: me.full }] : me.full });
       delete me.full;
       ai = addAi(id); keep();
@@ -526,7 +566,8 @@
         const last = S.history[S.history.length - 1];
         if (last && last.role === "user") { S.history.pop(); me.full = textOf(last.content); }
         S.live = null; paintInfo();
-        if ((e.status === 409 || e.giveBack) && !ai) {  // refused before anything started (busy server, files too large): give the text and files back
+        if (old && !ai) back = true;                      // not started: the old question and its answer are still there
+        else if ((e.status === 409 || e.giveBack) && !ai) {  // refused before anything started (busy server, files too large): give the text and files back
           back = true;
           drop(userEl); $("input").value = [text, $("input").value.trim()].filter(Boolean).join("\n"); autoGrow(); if (image && !S.image) setImage(image);
           if (!S.history.length && e.name === "AbortError") { LA.clear($("messages")); S.shown = []; fresh(true); }
@@ -537,6 +578,54 @@
       if (e.name === "AbortError") hint(""); else if (back) notice(e.message, true, false, details); else addNote(e.message, true, details);
     } finally { S.busy = false; S.abort = null; phase(null); setSend(false); updateSend(); if (!back) keep(); LA.paintRail(); $("input").focus(); LA.refresh(); }
   }
+
+  /* ---------- the last question once more, as it was or changed ---------- */
+  const inHistory = (me) => (S.history[me.at] || {}).role === "user";
+  function takeBack(me) {
+    const all = [...$("messages").children], from = S.shown.indexOf(me), saved = S.shown.slice(from).some((x) => x.saved);
+    all.slice(all.indexOf(pair.get(me))).filter((e) => !e.classList.contains("compact-mark")).forEach((e) => e.remove());
+    S.shown = S.shown.filter((x, i) => i < from || x.k === "mark");
+    S.history = S.history.slice(0, me.at); estimate();
+    return saved;
+  }
+  async function redo(me, text) {
+    if (S.busy) return;
+    const full = me.full !== undefined ? me.full : textOf(S.history[me.at].content), head = full.slice(0, full.length - me.text.length);      // the attached files stand before the question
+    const next = { k: "me", text, files: me.files, at: me.at, full: head + text };
+    if (me.pic) next.pic = me.pic;
+    $("input").focus();
+    await run(next, head ? [{ path: me.files.join(", "), text: head }] : [], me);
+  }
+  function change(me) {
+    const el = pair.get(me), bubble = el.querySelector(".bubble");
+    const area = h("textarea", { rows: "3", "aria-label": "Change my question" }), send = h("button", { class: "btn small primary", type: "button" }, "Send");
+    const close = () => {
+      if (S.abort) S.abort.abort();                                 // it was already on its way
+      box.remove(); bubble.hidden = false; paintRedo(); (el.querySelector(".redo .icon-btn") || $("input")).focus();
+    };
+    const box = h("div", { class: "change" }, area, h("div", { class: "env-actions" }, send, h("button", { class: "btn small", type: "button", onclick: close }, "Cancel")));
+    send.addEventListener("click", async () => {
+      const text = area.value.trim();
+      if (!text || S.busy) return;
+      await redo(me, text);
+      if (box.isConnected) area.focus();                            // it could not start: what was written stays
+    });
+    area.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send.click(); } else if (e.key === "Escape") { e.preventDefault(); close(); }
+    });
+    area.value = me.text; bubble.hidden = true; el.append(box); paintRedo(); area.focus();
+  }
+  function paintRedo() {
+    document.querySelectorAll("#messages .redo").forEach((b) => b.remove());
+    const me = S.shown.filter((x) => x.k === "me").pop();
+    if (S.busy || !me || me.at < 0 || (me.full === undefined && !inHistory(me))) return;
+    const el = pair.get(me);
+    if (el.querySelector(".change")) return;
+    const answer = S.shown.slice(S.shown.indexOf(me)).filter((x) => x.k === "ai").pop(), row = answer && pair.get(answer).querySelector(".after");
+    const again = small("again", "Ask again", () => redo(me, me.text));
+    el.append(h("div", { class: "redo" }, small("pen", "Change my question", () => change(me)), row ? null : again));
+    if (row) row.append(h("span", { class: "redo" }, again));
+  }
   async function stream(id, el, acc, over) {
     if (!S.abort) S.abort = new AbortController();                 // one for the whole answer: file actions and approvals included
     acc.el = el; acc.out = ""; phase("read");
@@ -544,15 +633,18 @@
     const r = await fetch("/api/chat", { method: "POST", body: JSON.stringify(Object.assign({ model_id: id, messages: S.history, thinking: S.think, environment: S.env || null }, over)), signal: S.abort.signal });
     if (!r.ok) { const err = new Error((await r.json().catch(() => ({}))).error || "The model did not answer."); err.status = r.status; throw err; }
     const reader = r.body.getReader(), dec = new TextDecoder(), res = {};
-    let buf = "", out = "", speed = 0, started = 0, thought = false, box = el.querySelector(".text"), x = pair.get(el) || {};   // no item: a summary
+    let buf = "", out = "", speed = 0, started = 0, thought = false, box = el.querySelector(".text"), x = pair.get(el) || {}, began = 0, spent = 0;   // no item: a summary
+    if (acc.thought && !over) { Object.assign(x, acc.thought); acc.thought = null; addThought(el, x); spent = x.think; }      // from before the person decided
     const st = (acc.st = S.live = { id });
+    const rested = () => { if (!thought || !began) return; spent += (Date.now() - began) / 1000; began = 0; x.think = Math.round(spent); thoughtDone(el, x); };
     const own = (z) => {                                            // the server's own lines: file actions, approvals, limits
       if (z.error) throw new Error(z.error);
       (z.add || []).forEach((m) => {
         S.history.push(m);
         if (!m.tool_calls) return;
+        rested();
         // what the model wrote before asking stays as its own message; what it writes next gets a new one
-        if (out.trim()) { el = acc.el = addAi(id); box = el.querySelector(".text"); x = pair.get(el); }
+        if (out.trim()) { el = acc.el = addAi(id); box = el.querySelector(".text"); x = pair.get(el); spent = 0; }
         else { const t = el.querySelector(".tlabel"); if (t) t.textContent = "Working with files"; }
         out = acc.out = ""; thought = false; phase("read");
       });
@@ -578,13 +670,24 @@
         if (j.usage) st.usage = j.usage;
         const d = (j.choices && j.choices[0] && j.choices[0].delta) || {};
         if (d.content && !out && thought && num(t.predicted_n)) st.think = t.predicted_n;
-        if (d.reasoning_content && !out && !thought) { thought = true; const label = box.querySelector(".tlabel"); if (label) label.textContent = "Thinking"; phase("think"); }
-        if (d.reasoning_content) x.thought = (x.thought || "") + d.reasoning_content;
-        if (d.content) { if (!out) { started = Date.now(); phase("write"); } out += d.content; acc.out = x.text = out; box.innerHTML = md(out); scrollDown(); }
+        if (d.reasoning_content && !out && !thought) {
+          thought = true; phase("think");
+          if (!over) {
+            const label = box.querySelector(".tlabel"); if (label) label.textContent = "";      // the line that opens says it now
+            x.thought = x.thought ? x.thought + "\n\n" : ""; began = Date.now();
+            if (!el.querySelector(".think")) addThought(el, x);
+            el.querySelector(".think summary span").textContent = "Thinking"; el.querySelector(".think p").textContent = x.thought;
+          }
+        }
+        if (d.reasoning_content && thought && !over) { x.thought += d.reasoning_content; el.querySelector(".think p").append(d.reasoning_content); scrollDown(); }
+        if (d.content) { if (!out) { rested(); started = Date.now(); phase("write"); } out += d.content; acc.out = x.text = out; box.innerHTML = md(out); scrollDown(); }
         paintInfo();
       }
     }
-    if ((res.pending || res.end) && !out.trim()) { drop(el); acc.el = null; return res; }
+    if ((res.pending || res.end) && !out.trim()) {
+      rested(); if (res.pending && x.thought) acc.thought = { thought: x.thought, think: x.think };
+      drop(el); acc.el = null; return res;
+    }
     if (!out.trim()) throw Object.assign(new Error("The model returned no answer text. It may have used its whole budget thinking; set Thinking to Off or Short and try again, or choose another model."), { empty: true });
     x.speed = speed; x.secs = Math.round((Date.now() - started) / 1000); stamp(el, x);
     res.text = out; return res;
@@ -653,7 +756,7 @@
   function setSend(streaming) {
     $("send").classList.toggle("stop", streaming); $("send").setAttribute("aria-label", streaming ? "Stop answering" : "Send");
     $("send").title = streaming ? "Stop" : "Send"; icon("sendIcon", streaming ? "stop" : "up"); $("send").disabled = false;
-    paintCompact();
+    paintCompact(); paintRedo();
   }
 
   /* ---------- compact: the model summarises the conversation, which then continues from the summary and the last exchange ---------- */
@@ -662,6 +765,7 @@
   const flat = (c) => (c == null ? "" : Array.isArray(c) ? c.map((p) => (p.type === "image_url" ? "[picture]" : p.text || "")).join("\n") : c);   // pictures are not sent again
   const textOf = (c) => (Array.isArray(c) ? (c.filter((p) => p.type === "text").pop() || {}).text || "" : c);       // a question with its files, without the picture
   const chars = (list) => list.reduce((n, m) => n + flat(m.content).length + (m.tool_calls ? JSON.stringify(m.tool_calls).length : 0), 0);   // a file action's text is in its call, not in content
+  function estimate() { S.statsFor = chatId(); S.used = S.history.length ? Math.ceil(chars(S.history) / 4) : null; S.est = S.used !== null; }      // the real count comes with the next answer
   function paintCompact() {
     const why = S.busy ? "Wait until the model has finished." : S.history.length < 4 ? "Available after two questions and answers."
       : !LA.model(chatId()) ? "Choose a model first." : "";
@@ -692,7 +796,7 @@
         if (me.at !== u) me.at = me.at < 0 ? -1 : next.length;                // it got no answer, so it was not in the history
         else if (!a) me.at = -1;
         else { me.at = 2; if (me.full === undefined) me.full = textOf(old[u].content); }
-        S.history = next; S.statsFor = id; S.used = Math.ceil(chars(next) / 4); S.est = true;   // the real count comes with the next answer
+        S.history = next; estimate();
         n.remove(); addMark({ k: "mark", text: summary }); keep();
       }
     } catch (e) {
@@ -806,7 +910,7 @@
   /* ---------- open a kept conversation ---------- */
   const DRAW = {
     me: addUser, line: (x) => addLine(x), mark: addMark,
-    ai: (x) => { const el = put(x, aiBox(x)); el.querySelector(".text").innerHTML = md(x.text); if (x.end || x.secs !== undefined) stamp(el, x); },
+    ai: (x) => { const el = put(x, aiBox(x)); el.querySelector(".text").innerHTML = md(x.text); if (x.thought) addThought(el, x); if (x.end || x.secs !== undefined) stamp(el, x); },
     note: (x) => addNote(x.text, x.error),
     // never offered again: the file may have changed since
     edit: (x) => addCard(x, null, h("p", { class: "env-msg" + (x.bad ? " bad" : ""), text: x.said || "Not decided." })),
@@ -841,8 +945,7 @@
     if (["me", "line", "edit"].includes(end.k) || (end.k === "ai" && !end.end && end.secs === undefined)) addNote("This answer was not finished.");
     if (envGone) notice("The environment of this conversation does not exist any more, so none is chosen.", false, true);
     if (c.model_id && !here) notice(`${(S.shown.filter((x) => x.k === "ai").pop() || {}).name || c.model_id} is not on this computer any more. ${S.mode === "auto" ? "Another model answers" : LA.name(S.mode) + " answers"} your next question.`, false, true);
-    S.statsFor = chatId(); S.used = S.history.length ? Math.ceil(chars(S.history) / 4) : null; S.est = S.used !== null;      // the real count comes with the next answer
-    LA.paintRail(); applyThinking(); paintInfo(); setSend(S.busy); updateSend(); LA.talks.paint(); scrollDown(true); $("input").focus();
+    estimate(); LA.paintRail(); applyThinking(); paintInfo(); setSend(S.busy); updateSend(); LA.talks.paint(); scrollDown(true); $("input").focus();
     setTimeout(() => $("thread").setAttribute("aria-live", "polite"), 500);
   }
   $("stopModelBtn").addEventListener("click", async () => {

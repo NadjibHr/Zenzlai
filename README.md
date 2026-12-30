@@ -58,6 +58,8 @@ Nothing you type is sent to the internet.
 - Dark and light: Zenzlai follows your computer, or you choose one in **Settings**
 - The moving lines above the text box show what the model is doing: loading, reading, thinking or writing. More lines mean a smarter model, and the colour shows what it does best.
 - A **Thinking** setting for models that think before answering: **Off** answers at once, **Short** (the default) thinks briefly, **Long** thinks at length for hard problems. Your choice is remembered.
+- What the model thought stands above its answer, under one line that opens
+- **Copy** an answer, **ask again**, or **change your last question**: the new answer takes the place of the last one. Files that the model already changed stay changed
 - Attach a picture (schematic, screenshot, photo) with the **+** button, for models that read images
 - A **Details** panel on the right shows how full the model's memory (its context) is, the speed and size of the last answer, and the model's settings; it stays closed until you open it
 - **Compact**, in the **Details** panel, frees the model's memory in a long conversation: the model writes a summary of the conversation so far and continues from it and your last exchange. The summary is written by the model, so some details can be lost; you can open it to check.
