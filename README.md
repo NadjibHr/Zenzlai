@@ -173,6 +173,7 @@ Open the **Models** page and click **Report a problem**. It saves a report file 
 
 ## Good to know
 
+- Zenzlai opens in your browser. The folder `desktop` holds the source of a window of its own for Windows. That is still a test version, and the installation above does not use it.
 - The code test runs small programs written by the model on your computer, for up to 5 seconds each. It is ticked by default for coding models and you can untick it. **Strict protection** is off by default and you can switch it on for each test. When it is off, the programs run freely: a badly behaved model's program could read, change or delete files on your computer. When it is on, each program is checked before it runs and is blocked from files, the network and other programs. This protection is strong but not perfect, and it refuses some good answers, which can lower the score.
 - "Fast" and "slower" verdicts are estimates based on memory. The real speed is measured in the optimize step.
 - Model quality and "uncensored" claims come from the models' authors. The quality test is there so you can check for yourself.
