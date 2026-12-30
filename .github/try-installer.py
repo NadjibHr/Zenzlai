@@ -19,7 +19,7 @@ LINKS = [Path.home() / "Desktop" / "Zenzlai.lnk", Path(os.environ["APPDATA"]) / 
 ENTRY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Zenzlai"
 CPP_FILES = ("msvcp140", "msvcp140_1", "msvcp140_2", "vcruntime140", "vcruntime140_1")
 MODEL = {"model_id": "qwen35-2b", "variant_id": "q3_k_xl"}
-PLAIN = dict(os.environ, PATH=f"{SYSTEM};{SYSTEM.parent}")
+PLAIN = dict(os.environ, PATH=f"{SYSTEM};{SYSTEM.parent};{SYSTEM}\\WindowsPowerShell\\v1.0")
 failed = []
 
 

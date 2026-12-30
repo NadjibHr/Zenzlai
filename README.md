@@ -2,6 +2,8 @@
 
 A tool for the lazy: it picks, downloads and tunes the AI models your computer can handle locally, so you don't have to.
 
+**[Download for Windows](https://github.com/NadjibHr/Zenzlai/releases/latest/download/Zenzlai-Setup.exe)** · [Mac](#install)
+
 ![The chat in dark colours: a question, the answer with a piece of code, and the kept conversations on the left](.github/pictures/chat.png)
 
 Running AI on your own computer normally means days of homework: working out which models fit your memory, finding the right engine for your graphics card, and trying command-line settings until it stops crashing and runs at a decent speed. Zenzlai does that part for you.
@@ -14,7 +16,7 @@ Running AI on your own computer normally means days of homework: working out whi
 - downloads the right engine for your hardware and the models you ticked
 - tries different settings on each model and keeps the fastest ones that stay stable
 - tests how good each model really is, so you don't have to take anyone's word for it
-- opens a chat in your web browser and picks the right model for each question
+- gives you a chat in its own window (on a Mac, in your web browser) and picks the right model for each question
 
 Your questions, conversations and files are never sent to the internet.
 
@@ -100,7 +102,7 @@ Your questions, conversations and files are never sent to the internet.
 **Cleans up after itself**
 
 - A model you remove can come back with **Undo** for 30 seconds, with its settings and scores. After that its files are deleted.
-- An uninstaller lists everything it will delete, waits for you to type `YES`, and removes only what Zenzlai installed
+- It can be uninstalled like any other program. Your models stay until you delete their folder; on a Mac, the uninstaller asks and removes them too
 
 ## What this tool doesn't do
 
@@ -113,24 +115,22 @@ Your questions, conversations and files are never sent to the internet.
 - **It does not vouch for the models.** They come from Hugging Face and are made by other people. "Uncensored" and quality claims are their authors' claims.
 - **It does not run several models at once**, and it is not a server for other devices or other people: only this computer can use it.
 - **It does not create images, sound or video.** Models can read pictures and you can dictate by voice, but the answers are text.
-- **It does not update itself.** To get a new version of Zenzlai, download the folder again. Only the engine can be updated from inside the app. The model catalogue is the one shipped with your copy.
+- **It does not update itself.** To get a new version of Zenzlai, download it again and install it over the old one; your models and settings stay. Only the engine can be updated from inside the app. The model catalogue is the one shipped with your copy.
 - **It does not work on Linux or on Intel Macs.**
 - **It does not give exact scores or speeds in advance.** The "Fast" and "slower" verdicts are estimates from your memory size; the quality scores are rough and can vary from one run to the next.
 
 ## Download
 
-Click the green **Code** button at the top of this page, then **Download ZIP**.
+- **Windows:** [Zenzlai-Setup.exe](https://github.com/NadjibHr/Zenzlai/releases/latest/download/Zenzlai-Setup.exe) (96 MB)
+- **Mac:** click the green **Code** button at the top of this page, then **Download ZIP**
 
 ## Install
 
 **Windows**
 
-1. Right-click the downloaded zip and choose **Extract All…**
-2. Open the extracted folder and double-click **Install.cmd**
-3. If Windows shows a blue "Windows protected your PC" screen, click **More info**, then **Run anyway**
-4. Your browser opens on the setup screens. Follow them.
-
-A **Zenzlai** icon is added to your Desktop.
+1. Open **Zenzlai-Setup.exe**. If Windows shows a blue "Windows protected your PC" screen, click **More info**, then **Run anyway**: Zenzlai has no paid signature
+2. Click through the pages. No administrator password is needed
+3. Zenzlai opens in its own window on the setup screens. Follow them.
 
 **Mac**
 
@@ -141,23 +141,31 @@ A **Zenzlai** icon is added to your Desktop.
 
 ## Start it again, stop it
 
-- **Windows:** double-click the **Zenzlai** icon on your Desktop, or **Start.cmd** in the Zenzlai folder.
-- **Mac:** double-click **Start.command** in the Zenzlai folder.
+- **Windows:** open **Zenzlai** from the Desktop or the Start menu. Close the window to stop it.
+- **Mac:** double-click **Start.command** in the Zenzlai folder. Your browser opens on the chat. Keep the Terminal window open while you use Zenzlai, and close it to stop. If Terminal asks whether to terminate the running process, click **Terminate**.
 
-Your browser opens on the chat. Keep the black window (Windows) or the Terminal window (Mac) open while you use Zenzlai.
-
-To stop Zenzlai, close that window. This stops the AI model and frees the memory. On a Mac, if Terminal asks whether to terminate the running process, click **Terminate**.
+Stopping Zenzlai stops the AI model and frees the memory.
 
 ## Uninstall
 
-1. Close the Zenzlai window.
-2. In the Zenzlai folder, double-click **Uninstall.cmd** (Windows) or **Uninstall.command** (Mac). On a Mac, if macOS blocks it, unblock it the same way as Install.command.
-3. The window lists everything it is going to delete, with sizes. Nothing is deleted until you type `YES` and press Return. Anything else cancels.
-4. It removes only what Zenzlai installed: the models it downloaded, its engine, voice and log files, the conversations you kept, its settings and your environments (never the folders you chose for them), the program's own Python and, on Windows, the Zenzlai icon on your Desktop. Anything else it finds in those folders is kept, and the window lists what it keeps and why. If Zenzlai's settings file is missing, it cannot tell its own models from yours, so it keeps the folder and asks you to check it yourself.
-5. The small helper called `uv` is removed only if Zenzlai installed it and you do not use it for anything else. If it was already on your computer, it is not touched.
-6. When the window says so, close it and put the Zenzlai folder in the Recycle Bin (Windows) or the Trash (Mac).
+**Windows**
 
-**By hand**, if Uninstall does not work: stop Zenzlai, then delete the Zenzlai folder and the folder where the models are stored. By default that is `Zenzlai-data` in your personal folder; if you chose another folder during setup, delete that one instead. On Windows, also delete the Zenzlai icon from your Desktop.
+1. Close Zenzlai.
+2. Open **Settings > Apps > Installed apps**, find **Zenzlai**, and choose **Uninstall**.
+3. This removes the program. Your models, settings and kept conversations stay in the folder `Zenzlai-data` in your personal folder, or in the one you chose during setup. Delete that folder too if you want the space back.
+
+If you installed an earlier Zenzlai from the ZIP, use **Uninstall.cmd** in its folder. It works as described for the Mac; at the end, put the folder in the Recycle Bin.
+
+**Mac**
+
+1. Close the Zenzlai window.
+2. In the Zenzlai folder, double-click **Uninstall.command**. If macOS blocks it, unblock it the same way as Install.command.
+3. The window lists everything it is going to delete, with sizes. Nothing is deleted until you type `YES` and press Return. Anything else cancels.
+4. It removes only what Zenzlai installed: the models it downloaded, its engine, voice and log files, the conversations you kept, its settings and your environments (never the folders you chose for them) and the program's own Python. Anything else it finds in those folders is kept, and the window lists what it keeps and why. If Zenzlai's settings file is missing, it cannot tell its own models from yours, so it keeps the folder and asks you to check it yourself.
+5. The small helper called `uv` is removed only if Zenzlai installed it and you do not use it for anything else. If it was already on your computer, it is not touched.
+6. When the window says so, close it and put the Zenzlai folder in the Trash.
+
+**By hand**, if Uninstall does not work: stop Zenzlai, then delete the Zenzlai folder and the folder where the models are stored.
 
 ## If something goes wrong
 
@@ -165,7 +173,7 @@ Open the **Models** page and click **Report a problem**. It saves a report file 
 
 ## What you need
 
-- About 2 GB of free disk space for the program, plus the models you choose (from about 2 GB up to 40 GB each; the setup shows exact sizes)
+- About 2 GB of free disk space for the program and its engine, plus the models you choose (from about 2 GB up to 40 GB each; the setup shows exact sizes)
 - An internet connection for the installation and the model downloads
 - No administrator password
 
@@ -173,13 +181,12 @@ Open the **Models** page and click **Report a problem**. It saves a report file 
 
 | What | Where |
 |---|---|
-| The program | the folder you extracted |
+| The program, with its own Python | Windows: `%LOCALAPPDATA%\Zenzlai`. Mac: the folder you extracted |
 | Models, engine, voice model, settings | the folder you choose during setup (by default `Zenzlai-data` in your personal folder) |
-| The program's own Python | a `.venv` folder inside the extracted folder |
+| The window's own notes (Windows) | `%LOCALAPPDATA%\app.zenzlai.desktop` |
 
 ## Good to know
 
-- Zenzlai opens in your browser. The folder `desktop` holds the source of a window of its own for Windows. That is still a test version, and the installation above does not use it.
 - The code test runs small programs written by the model on your computer, for up to 5 seconds each. It is ticked by default for coding models and you can untick it. **Strict protection** is off by default and you can switch it on for each test. When it is off, the programs run freely: a badly behaved model's program could read, change or delete files on your computer. When it is on, each program is checked before it runs and is blocked from files, the network and other programs. This protection is strong but not perfect, and it refuses some good answers, which can lower the score.
 - "Fast" and "slower" verdicts are estimates based on memory. The real speed is measured in the optimize step.
 - Model quality and "uncensored" claims come from the models' authors. The quality test is there so you can check for yourself.
