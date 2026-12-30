@@ -28,6 +28,7 @@ PICTURE = re.compile(r"data:image/(?:png|jpeg);base64,[A-Za-z0-9+/]+={0,2}")
 
 MSG_FIRST = "Choose a storage folder first."
 MSG_UNCLEAR = "The request was not understood."
+MSG_PICTURE = "it has a picture that is not a PNG or JPEG file."
 MSG_GONE = "This conversation was not found. It may have been deleted."
 MSG_READ = "This conversation could not be read. Close any program that may be using its file and try again."
 MSG_OFF = "Conversations are not kept. You can switch it on in Settings."
@@ -246,7 +247,7 @@ def save(body):
 
         def away(url):
             if not isinstance(url, str) or not PICTURE.fullmatch(url):
-                raise ConversationError(MSG_UNCLEAR)
+                raise ConversationError(MSG_PICTURE)
             mark = hashlib.sha256(url.encode("ascii")).hexdigest()
             n = number.get(mark)
             if n is None:
