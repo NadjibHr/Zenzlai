@@ -104,7 +104,7 @@
       LA.offline = true;
       if (LA.state) LA.state.loading = null;                        // nothing loads without the server
     } finally { running = false; }
-    banner();
+    banner(); paintUndo();
     subs.forEach((fn) => { try { fn(LA.state); } catch (e) { console.error(e); } });
   };
   function schedule() {
@@ -132,6 +132,33 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { if (!t.dataset.sticky) t.hidden = true; }, error ? 9000 : 4500);
   };
+
+  /* ---------- removed models that can still come back. Outside every view: after the last model the setup is shown ---------- */
+  let undoSig = "", undoing = false;
+  LA.undoFocus = null;                                              // the removal that was just pressed: the keyboard goes to its Undo
+  function paintUndo() {
+    const box = $("undo"), list = (LA.state && !LA.offline && LA.state.removed) || [], sig = JSON.stringify(list);
+    if (sig === undoSig) return;
+    undoSig = sig;
+    const had = box.contains(document.activeElement);
+    LA.clear(box).append(...list.map((m) => LA.h("div", { class: "notice" }, LA.h("div", { text: `${m.name} was removed.` }),
+      LA.h("button", { class: "btn small", type: "button", "data-k": m.model_id, "aria-label": `Undo, bring back ${m.name}`, onclick: () => undo(m) }, "Undo"))));
+    box.hidden = !list.length;
+    const next = [...box.querySelectorAll("button")].find((b) => b.dataset.k === LA.undoFocus);
+    if (next) { LA.undoFocus = null; next.focus(); } else if (had) (box.querySelector("button") || $("navModels")).focus();
+  }
+  async function undo(m) {                                          // the button is not disabled: it would lose the keyboard
+    if (undoing) return;
+    undoing = true;
+    const setup = !LA.state.installed.length;
+    try {
+      await LA.api("/api/models/restore", { model_id: m.model_id });
+      if (setup) LA.store.del("la.wizard");                         // the setup was only shown because no model was left
+      LA.toast(`${m.name} is back.`);
+    } catch (e) { LA.toast(e.message, true); }
+    undoing = false;
+    LA.kick();
+  }
 
   /* ---------- pop-ups: above or below their button, whichever has more room ---------- */
   document.querySelectorAll("[popover]").forEach((p) => {

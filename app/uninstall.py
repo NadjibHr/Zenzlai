@@ -4,7 +4,8 @@ Removes what installing Zenzlai put on this computer:
   - in the data folder: settings.json, custom_models.json, environments.json
     (never the folders chosen for environments), and inside engine,
     models, voice and logs only the entries Zenzlai itself creates there (the
-    models recorded in its settings, also unfinished downloads, its engine and voice folders, its log
+    models recorded in its settings, also unfinished downloads and removed models that still wait in
+    models/.removed, its engine and voice folders, its log
     files). Each of those four folders, and then the data folder itself, is
     removed only when nothing else is left in it. Anything else stays and is
     listed. Without readable settings, a folder is emptied only when everything
@@ -385,14 +386,14 @@ def known_entries(data_root, package_dir):
     """What Zenzlai creates inside engine/models/voice/logs, and whether settings.json was readable.
 
     Returns ({folder: set of entry names}, settings_ok). Models come only from settings.json (the
-    folders of the recorded model files and of unfinished downloads) and custom_models.json; voices from the catalogue and the
+    folders of the recorded model files and of unfinished downloads) and custom_models.json, plus .removed; voices from the catalogue and the
     settings; engine and log names are fixed by the program."""
     root = Path(data_root)
     settings, ok = _read_json(root / "settings.json")
     if not isinstance(settings, dict):
         settings, ok = {}, False
     known = {"engine": set(ENGINE_BACKENDS) | set(ENGINE_EXTRA) | {b + ".unpack" for b in ENGINE_BACKENDS},
-             "models": set(), "voice": set(), "logs": set(LOG_FILES)}
+             "models": {".removed"}, "voice": set(), "logs": set(LOG_FILES)}
     models = settings.get("models")
     if isinstance(models, dict):
         for entry in models.values():

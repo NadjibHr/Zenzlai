@@ -476,6 +476,15 @@ def remove_entry(model_id):
         return True
 
 
+def restore_entry(model):
+    """Undo of remove_entry."""
+    p = _paths()
+    with p.SETTINGS_LOCK:
+        entries = load_entries()
+        if valid_entry(model) and not any(m["id"] == model["id"] for m in entries):
+            _save_entries(entries + [model])
+
+
 def _unique(base, taken):
     if base not in taken:
         return base
@@ -487,7 +496,7 @@ def _unique(base, taken):
 
 def add_entry(model, builtin):
     """Give the entry a unique id and alias, then store it. Built-in ids and aliases are never
-    reused, nor ids of installed models or existing model folders. Returns the stored entry."""
+    reused, nor ids of installed models, of removed ones that can still come back, or of existing model folders. Returns the stored entry."""
     p = _paths()
     with p.SETTINGS_LOCK:
         entries = load_entries()
@@ -495,10 +504,13 @@ def add_entry(model, builtin):
             v = m["variants"][0]
             if v["repo"].lower() == model["variants"][0]["repo"].lower() and v["file"] == model["variants"][0]["file"]:
                 raise CustomError(MSG_DUPLICATE.format(name=m.get("name") or m["id"]), 409)
-        installed = (p.load_settings() or {}).get("models") or {}
+        settings = p.load_settings() or {}
+        installed = settings.get("models") or {}
+        removed = settings.get("removed") if isinstance(settings.get("removed"), dict) else {}
+        waiting = [n["custom"] for n in removed.values() if isinstance(n, dict) and isinstance(n.get("custom"), dict)]
         built = list((builtin or {}).get("models") or [])
-        ids = {m.get("id") for m in built + entries} | set(installed)
-        aliases = {m.get("alias") for m in built + entries} | {e.get("alias") for e in installed.values() if isinstance(e, dict)}
+        ids = {m.get("id") for m in built + entries} | set(installed) | set(removed)
+        aliases = {m.get("alias") for m in built + entries + waiting} | {e.get("alias") for e in installed.values() if isinstance(e, dict)}
         root = p.data_root()
         folder = Path(root) / "models" if root is not None else None
         if folder is not None and folder.is_dir():

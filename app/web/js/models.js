@@ -2,7 +2,7 @@
 (function () {
   "use strict";
   const LA = window.LA, h = LA.h, F = LA.fmt;
-  const M = (LA.models = { catalog: null, ids: [], tuneId: null, confirm: null, sig: "", catSig: "", built: false,
+  const M = (LA.models = { catalog: null, ids: [], tuneId: null, sig: "", catSig: "", built: false,
     quizId: null, quizAsk: null, quizPick: {}, quizStrict: {}, seenDone: new Set(), promptSig: "", promptErr: {}, promptBusy: null });
   const root = () => LA.$("modelsBody");
   const ROUGH = "Scores are rough: a short test like this can vary from one run to the next. Use it to tell good, average and weak apart, not to rank models precisely.";
@@ -250,7 +250,7 @@
   }
 
   async function forget(m) {
-    try { await LA.api("/api/models/remove", { model_id: m.id }); LA.toast(m.name + " was removed from the list."); M.catalog = null; loadCatalog(); }
+    try { await LA.api("/api/models/remove", { model_id: m.id }); LA.undoFocus = m.id; M.catalog = null; await LA.refresh(); loadCatalog(); }
     catch (e) { LA.toast(e.message, true); }
   }
 
@@ -456,10 +456,17 @@
     return box;
   }
 
+  async function remove(m, button) {
+    button.disabled = true;
+    LA.undoFocus = m.model_id;
+    try { await LA.api("/api/models/remove", { model_id: m.model_id }); M.catalog = null; M.catSig = ""; await LA.refresh(); loadCatalog(); }
+    catch (e) { LA.undoFocus = null; LA.toast(e.message, true); button.disabled = false; button.focus(); }
+  }
+
   function renderInstalled() {
     const el = LA.$("mvInstalled"); if (!el) return;
     const st = LA.state, busy = st.busy;
-    const sig = JSON.stringify([st.installed, st.running, busy, M.confirm, M.quizAsk, !!M.catalog]);
+    const sig = JSON.stringify([st.installed, st.running, busy, M.quizAsk, !!M.catalog]);
     if (sig === M.sig) return;
     M.sig = sig;
     LA.clear(el).append(h("div", { class: "sec-title", text: "On this computer · " + st.installed.length }));
@@ -477,7 +484,7 @@
         h("button", { class: "btn small", type: "button", disabled: !!busy, "aria-expanded": String(M.quizAsk === m.model_id),
           title: busy ? "Wait for the current work to finish." : "Ask this model a few questions with known answers and count the right ones",
           onclick: () => { M.quizAsk = M.quizAsk === m.model_id ? null : m.model_id; M.quizPick[m.model_id] = new Set(((m.quiz_tests || {}).default) || ["reasoning"]); M.quizStrict[m.model_id] = false; M.sig = ""; renderInstalled(); } }, "Test quality"),
-        h("button", { class: "btn small danger quiet", type: "button", disabled: busy === "tuning" || busy === "testing", onclick: () => { M.confirm = m.model_id; M.sig = ""; renderInstalled(); } }, "Remove"));
+        h("button", { class: "btn small danger quiet", type: "button", disabled: busy === "tuning" || busy === "testing", onclick: (e) => remove(m, e.currentTarget || e.target) }, "Remove"));
       const row = h("li", { class: "own" }, LA.sign(m, 40),
         h("div", { class: "own-name" },
           h("div", { class: "ic-name" }, h("h3", { class: "mname", text: m.name }),
@@ -496,17 +503,6 @@
       list.append(row);
       const sub = (node) => row.append(h("div", { class: "own-more" }, node));
       if (M.quizAsk === m.model_id) sub(quizChooser(m, busy));
-      if (M.confirm === m.model_id) {
-        const yes = h("button", { class: "btn small danger", type: "button", onclick: async () => {
-          yes.disabled = true;
-          try { await LA.api("/api/models/remove", { model_id: m.model_id }); LA.toast(m.name + " was removed."); M.confirm = null; M.catalog = null; M.catSig = ""; await LA.refresh(); loadCatalog(); }
-          catch (e) { LA.toast(e.message, true); yes.disabled = false; }
-        } }, "Yes, remove it");
-        sub(h("div", { class: "confirm", role: "alertdialog", "aria-label": "Confirm removal" },
-          h("span", { text: `Remove ${m.name}?` + (info.bytes ? ` This deletes about ${F.gb(info.bytes)} from this computer.` : "") + " You can download it again later." }),
-          yes, h("button", { class: "btn small", type: "button", onclick: () => { M.confirm = null; M.sig = ""; renderInstalled(); } }, "Keep it")));
-        setTimeout(() => yes.focus(), 0);
-      }
     });
     if (st.installed.length) el.append(h("div", { class: "mine" }, list));
     const untuned = st.installed.filter((m) => !m.tuned);

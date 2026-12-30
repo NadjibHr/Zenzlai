@@ -9,11 +9,16 @@ engine/<backend>/ so that llama-server sits at the top of that folder.
 settings["downloads"] lists what is not finished. At the next start restore_jobs()
 shows those as paused; none of them starts by itself.
 
+A removed model waits in models/.removed for UNDO_S seconds. settings["removed"] names what waits there, so that only
+this is deleted, also at the next start when Zenzlai was closed in the middle (see _purge_one).
+
 Locks: _LOCK guards the jobs, paths.SETTINGS_LOCK the settings file. They are never held together.
+_REMOVE_LOCK lets one removal, Undo or clean-up run at a time; it is taken before the other two, never inside them.
 """
 
 import json
 import os
+import re
 import shutil
 import socket
 import ssl
@@ -37,11 +42,14 @@ CHUNK = 1024 * 1024
 TIMEOUT = 60
 RETRY_DELAYS = [2, 5, 10, 30, 60, 60, 120, 120]   # pauses between automatic resume attempts (about ten minutes of patience)
 DISK_MARGIN = 512 * 1024 * 1024    # keep this much free after a download
+UNDO_S = 30                        # a removed model can come back for this long
 
 _LOCK = threading.RLock()
 _JOBS: dict[str, dict] = {}
 _ORDER: list[str] = []
 _CATALOG_OVERRIDE: dict | None = None
+_REMOVE_LOCK = threading.RLock()
+_UNDO: dict[str, dict] = {}         # model id -> what the page may still undo
 
 
 class DownloadError(Exception):
@@ -364,18 +372,27 @@ def _gb(n: int) -> str:
 
 def _check_space(job: dict, folder: Path, needed: int) -> None:
     """Counts what the other running downloads still have to write (they all go to the same data folder).
-    In one step with _room, so that of two that start together the first one gets the space."""
+    In one step with _room, so that of two that start together the first one gets the space.
+    Removed models give up their space, and their Undo, before a download is refused."""
+    if not _take_room(job, folder, needed) and not (purge_removed() and _take_room(job, folder, needed)):
+        _take_room(job, folder, needed, refuse=True)
+
+
+def _take_room(job: dict, folder: Path, needed: int, refuse: bool = False) -> bool:
     with _LOCK:
         if needed > 0:
             others = sum(max(0, j["total_bytes"] - j["done_bytes"]) for j in _JOBS.values()
                          if j is not job and j["state"] == "running" and j["_room"])
             free = _free_bytes(folder)
             if free < needed + others + DISK_MARGIN:
+                if not refuse:
+                    return False
                 raise DownloadError(
                     f"Not enough free disk space: {_gb(needed + others + DISK_MARGIN)} needed"
                     f"{' together with the other downloads' if others else ''}, "
                     f"only {_gb(free)} free on the drive of {folder}. Free some space and try again.")
         job["_room"] = True
+        return True
 
 
 def _open(url: str, start: int):
@@ -760,10 +777,39 @@ def start_model(model_id: str, variant_id: str, start: bool = True) -> str:
     return _new_job("model", f"{model_id}/{variant_id}", run, *_known(lambda: _model_files(model_id, variant_id)[2]), start=start)
 
 
-def remove_model(model_id: str) -> None:
-    """Delete a model's files and its settings entry. Refuses while it is running or loading.
+# ------------------------------------------------- removing a model, with Undo
 
-    Raises OSError (with the file name) when a file cannot be deleted; the settings entry is then kept."""
+def _model_folder(root: Path, model_id) -> Path | None:
+    """models/<id>. None for an id that is not the plain name of one folder: an empty one would be the models folder itself.
+    Ids also come from settings.json, which a person can edit."""
+    if not isinstance(model_id, str) or not re.fullmatch(r"[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9_-])?", model_id):
+        return None
+    return root / "models" / model_id
+
+
+def _waiting(folder: Path) -> Path:
+    return folder.parent / ".removed" / folder.name
+
+
+def _move(src: Path, dst: Path) -> None:
+    """At once, on the same drive. Windows refuses while one of the files is in use, and never replaces a folder."""
+    dst.parent.mkdir(exist_ok=True)
+    os.rename(src, dst)
+
+
+def _job_of(model_id: str) -> str | None:
+    """"running" or "paused" when a download of this model is not finished."""
+    with _LOCK:
+        return next((_JOBS[j]["state"] for j in _ORDER if _JOBS[j]["state"] in ("running", "paused")
+                     and _slot(_JOBS[j]["kind"], _JOBS[j]["target"]) == ("model", model_id)), None)
+
+
+def remove_model(model_id: str) -> None:
+    """Take a model away: its files wait in models/.removed, its settings entry in settings["removed"], for UNDO_S seconds.
+    Refuses while it is running, loading or downloading.
+
+    Raises OSError when its files cannot be moved (one of them is in use); nothing has changed then."""
+    import custom
     try:
         import runner
         if runner.running() == model_id:
@@ -772,26 +818,173 @@ def remove_model(model_id: str) -> None:
             raise RuntimeError("This model is being loaded. Wait until it is ready, then stop it before removing it.")
     except ImportError:
         pass
-    with _LOCK:
-        for jid in _ORDER:
-            j = _JOBS[jid]
-            if _slot(j["kind"], j["target"]) == ("model", model_id) and j["state"] in ("running", "paused"):
-                raise RuntimeError("The download of this model is paused. Cancel it first." if j["state"] == "paused"
-                                   else "This model is still downloading. Cancel the download first.")
-    root = _root()
-    folder = root / "models" / model_id
-    if folder.exists():
-        shutil.rmtree(folder)                       # an error keeps the settings entry: the files are still there
+    job = _job_of(model_id)
+    if job:
+        raise RuntimeError("The download of this model is paused. Cancel it first." if job == "paused"
+                           else "This model is still downloading. Cancel the download first.")
+    folder = _model_folder(_root(), model_id)
+    with _REMOVE_LOCK:
+        purge_removed(model_id)                     # it was removed before, and downloaded again
+        moved = folder is not None and folder.exists()
+        if moved and os.path.lexists(_waiting(folder)):
+            raise PermissionError(13, "The files of an earlier removal are in use", str(folder))
+        size = sum(_size(f) for f in folder.rglob("*")) if moved else 0
+        with paths.SETTINGS_LOCK:
+            before, s = paths.load_settings(), paths.load_settings()
+            entry = s["models"].get(model_id)
+            own = next((m for m in custom.load_entries() if m["id"] == model_id), None)
+            if not isinstance(s.get("removed"), dict):
+                s["removed"] = {}
+            s["removed"][model_id] = {"entry": entry, "custom": own}
+            undo = True
+            if moved:
+                try:
+                    paths.save_settings(s)          # before the files move: whatever happens now, the entry is not lost
+                except OSError as e:
+                    if not _disk_full(e):
+                        raise
+                    shutil.rmtree(folder)           # no room to write anything down: the space matters more than an Undo
+                    undo = False
+                    del s["removed"][model_id]
+                else:
+                    try:
+                        _move(folder, _waiting(folder))
+                    except OSError:
+                        paths.save_settings(before)
+                        raise
+            s["models"].pop(model_id, None)
+            failed = s.get("downloads")
+            for e in failed if isinstance(failed, list) else []:
+                if isinstance(e, dict) and e.get("kind") == "model" and str(e.get("target")).split("/")[0] == model_id:
+                    _drop_entry(s, "model", e["target"])
+            paths.save_settings(s)
+            custom.remove_entry(model_id)
+        if not undo:
+            return
+        try:
+            name = own["name"] if own else _find_model(load_catalog(), model_id)["name"]
+        except (DownloadError, KeyError):
+            name = model_id
+        mark = {"name": name, "variant_id": (entry or {}).get("variant_id"), "bytes": size}
+        mark["timer"] = threading.Timer(UNDO_S, _expire, (model_id, mark))
+        mark["timer"].daemon = True
+        _UNDO[model_id] = mark
+        mark["timer"].start()
+
+
+def _end_undo(model_id: str) -> None:
+    mark = _UNDO.pop(model_id, None)
+    if mark:
+        mark["timer"].cancel()
+
+
+def _expire(model_id: str, mark: dict) -> None:
+    with _REMOVE_LOCK:
+        if _UNDO.get(model_id) is mark:             # else this removal was undone, and it may have been removed again since
+            purge_removed(model_id)
+
+
+def removed() -> list[dict]:
+    """What can still be undone, the first removal first."""
+    return [{"model_id": mid, "name": m["name"], "variant_id": m["variant_id"]} for mid, m in list(_UNDO.items())]
+
+
+def removed_bytes() -> int:
+    return sum(m["bytes"] for m in list(_UNDO.values()))
+
+
+def restore_model(model_id: str) -> None:
+    """Undo. The model comes back as it was, with its optimising and its scores."""
+    with _REMOVE_LOCK:
+        gone = RuntimeError("This can no longer be undone. Download the model again.")
+        if not isinstance(model_id, str) or model_id not in _UNDO:
+            raise gone
+        if _job_of(model_id):
+            raise RuntimeError("This model is being downloaded again, so there is nothing to undo.")
+        folder = _model_folder(_root(), model_id)
+        with paths.SETTINGS_LOCK:
+            s = paths.load_settings()
+            if model_id not in (s.get("removed") or {}):
+                raise gone
+            if model_id in s["models"]:
+                raise RuntimeError("This model is installed again, so there is nothing to undo.")
+            if folder is not None and os.path.lexists(_waiting(folder)):
+                try:
+                    folder.rmdir()                  # left by a download that was cancelled; one with files in it stays
+                except OSError:
+                    pass
+                _move(_waiting(folder), folder)
+            _put_back(s, model_id)
+        _end_undo(model_id)
+
+
+def _put_back(s: dict, model_id: str) -> None:
+    import custom
+    note = s["removed"].pop(model_id)
+    if isinstance(note.get("custom"), dict):
+        custom.restore_entry(note["custom"])
+    if isinstance(note.get("entry"), dict):
+        s["models"][model_id] = note["entry"]
+    paths.save_settings(s)
+
+
+def purge_removed(model_id: str | None = None) -> bool:
+    """Delete the removed models for good (or only this one). True when files were deleted. Never raises: what cannot be
+    deleted now is tried again at the next start."""
+    freed = False
+    with _REMOVE_LOCK:
+        try:
+            root, notes = paths.data_root(), paths.load_settings().get("removed")
+        except Exception:
+            return False
+        for mid in list(notes) if root is not None and isinstance(notes, dict) else []:
+            if model_id in (None, mid):
+                _end_undo(mid)
+                try:
+                    freed = _purge_one(root, mid) or freed
+                except Exception:
+                    continue
+        if freed:
+            try:
+                (root / "models" / ".removed").rmdir()      # only when nothing is left in it
+            except OSError:
+                pass
+    return freed
+
+
+def _purge_one(root: Path, model_id: str) -> bool:
+    """Zenzlai may have been closed at any point of remove_model or restore_model: the folders say how far it came."""
+    import custom
+    folder = _model_folder(root, model_id)
+    waiting = _waiting(folder) if folder is not None else None
     with paths.SETTINGS_LOCK:
         s = paths.load_settings()
-        failed = s.get("downloads")
-        gone = [_drop_entry(s, "model", e["target"]) for e in (failed if isinstance(failed, list) else [])
-                if isinstance(e, dict) and e.get("kind") == "model" and str(e.get("target")).split("/")[0] == model_id]
-        if s.get("models", {}).pop(model_id, None) is not None or gone:
+        note = s["removed"].get(model_id)
+        note = note if isinstance(note, dict) else {}
+        there = waiting is not None and os.path.lexists(waiting)
+        if there:
+            s["removed"][model_id] = dict(note, gone=True)          # from here on some of its files may be missing
+            if not folder.exists():                                 # else it was downloaded again
+                s["models"].pop(model_id, None)
+                custom.remove_entry(model_id)
+        elif folder is not None and not note.get("gone") and model_id not in s["models"] and _entry_file(folder, note.get("entry")):
+            _put_back(s, model_id)
+            return False
+        else:
+            del s["removed"][model_id]
+        paths.save_settings(s)
+    if not there:
+        return False
+    shutil.rmtree(waiting)                          # without the settings lock: the page asks for the settings all the time
+    with paths.SETTINGS_LOCK:
+        s = paths.load_settings()
+        if isinstance(s.get("removed"), dict) and s["removed"].pop(model_id, None) is not None:
             paths.save_settings(s)
-        if model_id.startswith("custom-"):           # a model added from Hugging Face: forget it too
-            import custom
-            custom.remove_entry(model_id)
+    return True
+
+
+def _entry_file(folder: Path, entry) -> bool:
+    return isinstance(entry, dict) and isinstance(entry.get("file"), str) and (folder / _local_name(entry["file"])).is_file()
 
 
 # ---------------------------------------------------------------- voice

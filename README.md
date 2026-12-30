@@ -83,6 +83,7 @@ Nothing you type is sent to the internet.
 
 **Cleans up after itself**
 
+- A model you remove can come back with **Undo** for 30 seconds, with its settings and scores. After that its files are deleted.
 - An uninstaller lists everything it will delete, waits for you to type `YES`, and removes only what Zenzlai installed
 
 ## What this tool doesn't do

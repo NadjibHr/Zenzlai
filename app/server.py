@@ -125,7 +125,7 @@ def hw(refresh=False):
         _HW["key"], _HW["at"] = key, time.time()
     value = dict(_HW["value"])
     disk = dict(value.get("disk") or {})
-    disk["free_mb"] = free_mb(root or disk.get("path") or Path.home())
+    disk["free_mb"] = free_mb(root or disk.get("path") or Path.home()) + download.removed_bytes() // 1048576      # given up when a download needs it
     value["disk"] = disk
     return value
 
@@ -134,10 +134,13 @@ def model_by_id(cat, model_id):
     return next((m for m in cat.get("models", []) if m.get("id") == model_id), None)
 
 
-def memory_note(model, variant_id):
+def memory_note(model, variant_id, h):
     """What an installed model leaves free, in words, or None when that is enough or not known."""
-    variant = next((v for v in model.get("variants") or [] if v.get("id") == variant_id), None)
-    return recommend.evaluate_variant(model, variant, hw())["ram_note"] if variant else None
+    try:
+        variant = next(v for v in model["variants"] if v["id"] == variant_id)
+        return recommend.evaluate_variant(model, variant, h)["ram_note"]
+    except Exception:                                 # not in the catalogue any more, or an entry changed by hand
+        return None
 
 
 def installed_models(s=None):
@@ -147,7 +150,7 @@ def installed_models(s=None):
         known = {m["id"]: m for m in catalog().get("models", [])}
     except ApiError:
         pass
-    out = []
+    out, h = [], hw()
     for mid, e in (s.get("models") or {}).items():
         meas = e.get("measured") or {}
         q = e.get("quality")
@@ -161,7 +164,7 @@ def installed_models(s=None):
                     "tuned": bool(e.get("tuned")), "ctx": e.get("ctx"), "gen_tps": meas.get("gen_tps"), "intelligence": cm.get("intelligence"),
                     "quality": q if isinstance(q, dict) and q else None,
                     # extras used by the Models page
-                    "variant_id": e.get("variant_id"), "ram_note": memory_note(cm, e.get("variant_id")), "prompt_tps": meas.get("prompt_tps"), "load_s": meas.get("load_s"),
+                    "variant_id": e.get("variant_id"), "ram_note": memory_note(cm, e.get("variant_id"), h), "prompt_tps": meas.get("prompt_tps"), "load_s": meas.get("load_s"),
                     "quiz_tests": {"offered": quiz.offered_tests(e), "default": quiz.default_tests(e)}})
     return out
 
@@ -344,6 +347,7 @@ def state_payload():
         "installed": models,
         "engine": engine_present(s),
         "downloads": downloads_payload(),
+        "removed": [m for m in download.removed() if m["model_id"] not in (s.get("models") or {})],
         "thinking_caps": THINKING_CAPS,
         "busy": busy_state(),
         "warnings": paths.warnings(),
@@ -398,6 +402,7 @@ def setup_root(body):
         raise ApiError("Type the full path of a folder, for example one that starts with a drive letter or a slash.")
     if p.exists() and not p.is_dir():
         raise ApiError("That path is a file, not a folder. Choose a folder.")
+    download.purge_removed()                          # they wait in the folder that is left now
     try:
         p.mkdir(parents=True, exist_ok=True)
         probe = p / ".write-test"
@@ -415,6 +420,7 @@ def setup_root(body):
     except Exception as e:
         note_error(f"settings skeleton not written: {type(e).__name__}: {e}")
     _HW["value"] = None
+    download.purge_removed()
     restore_downloads()                               # the folder may be one that Zenzlai used before
     root = data_root() or p
     return {"ok": True, "data_root": str(root), "free_mb": free_mb(root)}
@@ -450,6 +456,17 @@ def remove_model_files(model_id):
                        "Close any program that may be using them and try again.", 500)
 
 
+def restore_model(model_id):
+    try:
+        download.restore_model(model_id)
+    except RuntimeError as e:
+        raise ApiError(str(e), 409)
+    except OSError as e:
+        note_error(f"model {model_id} not put back: {type(e).__name__}")
+        raise ApiError("The files of this model could not be put back. Close any program that may be using them and try again.", 500)
+    return {"ok": True}
+
+
 def install(body):
     cat = catalog()
     s = settings()
@@ -462,6 +479,14 @@ def install(body):
     if data_root() is None:
         raise ApiError("Choose a storage folder first.")
     refuse_while_busy("before adding models.")
+    waiting = {(m["model_id"], m["variant_id"]) for m in download.removed()}
+    for mid, vid in wanted:
+        if (mid, vid) in waiting:                                # removed a moment ago: its files are still here
+            try:
+                restore_model(mid)
+            except ApiError:                                     # then it is downloaded
+                pass
+    s = settings()
     job_ids = []
     h = hw()
     todo = [(m, v) for m, v in wanted if ((s.get("models") or {}).get(m) or {}).get("variant_id") != v]
@@ -968,6 +993,8 @@ class Handler(BaseHTTPRequestHandler):
                 out = start_quiz(body)
             elif path == "/api/models/remove":
                 out = remove_model(body.get("model_id"))
+            elif path == "/api/models/restore":
+                out = restore_model(body.get("model_id"))
             elif path == "/api/custom/lookup":
                 out = custom_lookup(body)
             elif path == "/api/custom/install":
@@ -1196,6 +1223,7 @@ def desktop_main(port=None):
 
 
 def serve(srv):
+    download.purge_removed()
     restore_downloads()
     try:
         srv.serve_forever()
@@ -1210,6 +1238,7 @@ def serve(srv):
 
 def shutdown_everything():
     stop_our_model()
+    download.purge_removed()
     try:
         chat.unload()
     except Exception:

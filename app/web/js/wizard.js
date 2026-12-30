@@ -51,7 +51,7 @@
       W.go(Math.max(0, Math.min(4, n)));
     }
   };
-  W.leave = function () { W._entered = false; clearTimeout(W.autoTimer); LA.needJobs = false; };
+  W.leave = function () { W._entered = false; W.catalog = null; clearTimeout(W.autoTimer); LA.needJobs = false; };
 
   /* ================= 1. Machine ================= */
   function stepMachine(b) {
