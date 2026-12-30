@@ -145,9 +145,9 @@
 
   function starters(holder, data) {
     const model = (x) => data.models.find((m) => m.id === x.model_id), free = ((data.hardware.disk || {}).free_mb || 0) * 1048576;
-    const fast = (x) => (model(x).evaluation.variants.find((e) => e.variant_id === x.variant_id) || {}).verdict === "fast";
+    const check = (x) => model(x).evaluation.variants.find((e) => e.variant_id === x.variant_id) || {}, caution = (s) => (s.models.map(check).find((e) => e.ram_note) || {}).ram_note;
     const about = {
-      quick: (s) => `One tiny${fast(s.models[0]) ? ", very fast" : ""} model. Good to try Zenzlai today.`,
+      quick: (s) => `One tiny${check(s.models[0]).verdict === "fast" ? ", very fast" : ""} model. Good to try Zenzlai today.`,
       smartest: () => "The best model your computer can run. For code, electronics and hard questions.",
       everything: (s) => {
         const all = s.models.map(model), jobs = [["coder", "code"], ["reason", "reasoning"], ["chat", "chat"]].filter(([r]) => all.some((m) => m.roles[0] === r)).map((x) => x[1]);
@@ -175,7 +175,7 @@
       const input = h("input", { type: "radio", name: "starter", value: s.id, onchange: () => { chosen = s; paint(); } });
       input.checked = s === chosen;
       return h("label", null, input, h("span", { class: "gls" }, s.models.map((x) => LA.sign(model(x), 44))), h("b", { text: s.title }),
-        h("span", { class: "caption" }, about[s.id](s), h("span", { class: "names", text: s.models.map((x) => model(x).name).join(", ") })), h("span", { class: "v-size", text: F.gb(s.bytes) }));
+        h("span", { class: "caption" }, about[s.id](s), h("span", { class: "names", text: s.models.map((x) => model(x).name).join(", ") }), caution(s) ? h("span", { class: "ram-note", text: caution(s) }) : null), h("span", { class: "v-size", text: F.gb(s.bytes) }));
     }));
     const out = wayOut();
     holder.append(set, data.voice.choice && !data.voice.installed ? LA.Catalog.voiceOption(data, voice, (on) => { voice = on; paint(); }) : "", msg,
