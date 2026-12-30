@@ -41,6 +41,7 @@ import chat           # noqa: E402
 import catalogue      # noqa: E402
 import custom         # noqa: E402
 import environments   # noqa: E402
+import conversations  # noqa: E402
 
 CATALOG_PATH = APP_DIR / "catalog.json"          # tests and the demo may point this at a fixture
 DEFAULT_PORT = 8791
@@ -351,6 +352,7 @@ def state_payload():
         "thinking_caps": THINKING_CAPS,
         "busy": busy_state(),
         "warnings": paths.warnings(),
+        "conversations": {"keep": conversations.choice(s), "stamp": conversations.STAMP["n"]},
     }
 
 
@@ -657,6 +659,21 @@ def env_call(fn, *args):
         raise ApiError(e.message, e.code)
 
 
+def talk_call(fn, *args):
+    try:
+        return fn(*args)
+    except conversations.ConversationError as e:
+        raise ApiError(e.message, e.code, **e.extra)
+    except Exception as e:                            # the name only: the text of an error could hold what was typed, and the report shows it
+        note_error(f"conversations failed: {type(e).__name__}")
+        raise ApiError("Something went wrong inside the local server.", 500)
+
+
+def keep_conversations(body):
+    talk_call(conversations.choose, body.get("keep"))
+    return {"ok": True, "keep": conversations.choice()}
+
+
 def transcribe(blob):
     s = settings()
     v = s.get("voice") or {}
@@ -773,6 +790,8 @@ def build_report():
     v = s.get("voice") or {}
     add(f"Voice: installed {v.get('installed')}  enabled {v.get('enabled')}  id {v.get('id')}  loaded in memory {chat.is_loaded()}")
     add(f"Environments: {environments.count()}")        # the number only: never names, instructions, notes or folders
+    kept = {True: "kept", False: "not kept", None: "not answered yet"}[conversations.choice(s)]
+    add(f"Conversations: {kept}, {conversations.count()}")
     add("")
     add("== Models ==")
     try:
@@ -941,6 +960,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"jobs": download_jobs() + tune_jobs() + quiz_jobs()})
             elif path == "/api/envs":
                 self.send_json({"environments": environments.load()})
+            elif path == "/api/conversations":
+                self.send_json({"conversations": talk_call(conversations.listing)})
+            elif path.startswith("/api/conversations/"):
+                self.send_json(talk_call(conversations.load, path[len("/api/conversations/"):]))
             elif path == "/api/report":
                 self.send_bytes(build_report().encode("utf-8"), "text/plain; charset=utf-8",
                                 extra={"Content-Disposition": 'attachment; filename="zenzlai-report.txt"'})
@@ -1020,6 +1043,15 @@ class Handler(BaseHTTPRequestHandler):
                 out = env_call(environments.apply_change, body.get("id"), body.get("name"), body.get("arguments"), body.get("expect"))
             elif path == "/api/envs/undo":
                 out = env_call(environments.undo_change, body.get("id"), body.get("token"))
+            elif path == "/api/conversations/keep":
+                out = keep_conversations(body)
+            elif path == "/api/conversations/save":
+                out = talk_call(conversations.save, body)
+            elif path == "/api/conversations/delete":
+                talk_call(conversations.delete, body.get("id"))
+                out = {"ok": True}
+            elif path == "/api/conversations/delete_all":
+                out = {"deleted": talk_call(conversations.delete_all)}
             else:
                 return self.send_json({"error": "not found"}, 404)
             self.send_json(out)

@@ -3,10 +3,10 @@
 Removes what installing Zenzlai put on this computer:
   - in the data folder: settings.json, custom_models.json, environments.json
     (never the folders chosen for environments), and inside engine,
-    models, voice and logs only the entries Zenzlai itself creates there (the
+    models, voice, logs and conversations only the entries Zenzlai itself creates there (the
     models recorded in its settings, also unfinished downloads and removed models that still wait in
     models/.removed, its engine and voice folders, its log
-    files). Each of those four folders, and then the data folder itself, is
+    files, kept conversations). Each of those five folders, and then the data folder itself, is
     removed only when nothing else is left in it. Anything else stays and is
     listed. Without readable settings, a folder is emptied only when everything
     in it is something Zenzlai creates; otherwise it is left for the person.
@@ -34,6 +34,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -58,20 +59,23 @@ DATA_FILES = (
 )
 # Folders at the top of the data folder that Zenzlai fills. Only the entries Zenzlai creates
 # inside them are removed (see known_entries), then the folder itself if it is empty.
-DATA_FOLDERS = ("engine", "models", "voice", "logs")
+DATA_FOLDERS = ("engine", "models", "voice", "logs", "conversations")
 KNOWN_NAMES = {name.lower() for name, _ in DATA_FILES} | set(DATA_FOLDERS)
 
 # What download.py and runner.py create (read from their code; keep in step with them):
 #   engine/<backend>/, engine/<backend>.unpack/ (unpacking), engine/_downloads/ (archives)
 #   logs/engine.log, logs/engine.pid, logs/engine.tmp (the pid file being written)
+#   conversations/<id>.json, its pictures, damaged copies and unfinished writes (conversations.py)
 ENGINE_BACKENDS = ("cuda", "vulkan", "cpu", "metal")
 ENGINE_EXTRA = ("_downloads",)
 LOG_FILES = ("engine.log", "engine.pid", "engine.tmp")
+CONVERSATION_FILE = re.compile(r"[0-9a-f]{16}(?:\.json(?:\.damaged|\.[a-z0-9_]+\.tmp)?|-[0-9]+\.pic)")
 FOLDER_LABELS = {
     "engine": "The engine (the program that runs the AI models)",
     "models": "The downloaded AI models",
     "voice": "The voice (speech recognition) files",
     "logs": "The log files",
+    "conversations": "Your kept conversations",
 }
 
 _REPARSE_LINK_TAGS = (0xA000000C, 0xA0000003)   # Windows symlink, junction
@@ -383,17 +387,21 @@ def _models_folder(rel):
 
 
 def known_entries(data_root, package_dir):
-    """What Zenzlai creates inside engine/models/voice/logs, and whether settings.json was readable.
+    """What Zenzlai creates inside its folders, and whether settings.json was readable.
 
     Returns ({folder: set of entry names}, settings_ok). Models come only from settings.json (the
     folders of the recorded model files and of unfinished downloads) and custom_models.json, plus .removed; voices from the catalogue and the
-    settings; engine and log names are fixed by the program."""
+    settings; engine, log and conversation names are fixed by the program."""
     root = Path(data_root)
     settings, ok = _read_json(root / "settings.json")
     if not isinstance(settings, dict):
         settings, ok = {}, False
     known = {"engine": set(ENGINE_BACKENDS) | set(ENGINE_EXTRA) | {b + ".unpack" for b in ENGINE_BACKENDS},
-             "models": {".removed"}, "voice": set(), "logs": set(LOG_FILES)}
+             "models": {".removed"}, "voice": set(), "logs": set(LOG_FILES), "conversations": set()}
+    try:
+        known["conversations"] = {n for n in os.listdir(str(root / "conversations")) if CONVERSATION_FILE.fullmatch(n)}
+    except OSError:                                         # none were kept
+        pass
     models = settings.get("models")
     if isinstance(models, dict):
         for entry in models.values():
@@ -434,7 +442,7 @@ def _same_name(a, b) -> bool:
 
 
 def _plan_data_folder(plan, name, known, settings_ok):
-    """Add the items for one of engine/models/voice/logs, or note why it stays."""
+    """Add the items for one of DATA_FOLDERS, or note why it stays."""
     root = plan.data_root
     folder = root / name
     if not os.path.lexists(str(folder)):
@@ -458,8 +466,8 @@ def _plan_data_folder(plan, name, known, settings_ok):
     mine, others = [], []
     for e in entries:
         p = folder / e
-        if name == "logs":
-            fits = not (p.is_dir() and not is_link(p))      # log names are files
+        if name in ("logs", "conversations"):
+            fits = not (p.is_dir() and not is_link(p))      # these names are files
         else:
             fits = p.is_dir() or is_link(p)                 # the others are folders
         if fits and any(_same_name(e, k) for k in known):
@@ -473,7 +481,7 @@ def _plan_data_folder(plan, name, known, settings_ok):
     for e in mine:
         p = folder / e
         lnk = is_link(p)
-        plan.items.append(Item("data", "%s: %s" % (label, e), p, item_size(p), lnk))
+        plan.items.append(Item("data", label if name == "conversations" else "%s: %s" % (label, e), p, item_size(p), lnk))
         plan.allowed.add(key(p))
     if others:
         plan.kept_inside.append((folder, others))
@@ -959,11 +967,15 @@ def execute(plan, run_cmd=None, out=None) -> Result:
             res.failed.append((item, "%s (%s)" % (short(path, plan.home), err.strerror or err)))
 
     for kind in ("shortcut", "data"):
+        said = None
         for item in [i for i in plan.items if i.kind == kind and i.action == "remove"]:
-            say("  Removing %s ..." % short(item.path, plan.home))
+            place = item.path.parent if _is_talk(item) else item.path
+            if place != said:
+                say("  Removing %s ..." % short(place, plan.home))
+            said = place
             delete(item)
 
-    # engine / models / voice / logs themselves: only when empty now (never removed with contents)
+    # the DATA_FOLDERS themselves: only when empty now (never removed with contents)
     for item in [i for i in plan.items if i.kind == "data_folder"]:
         why = _guard(item, plan)
         if why:
@@ -1036,11 +1048,25 @@ def execute(plan, run_cmd=None, out=None) -> Result:
 
 # ------------------------------------------------------------------ screen text
 
+def _is_talk(item) -> bool:
+    return item.kind == "data" and CONVERSATION_FILE.fullmatch(item.path.name) is not None
+
+
+def _one_line_each(items):
+    """The items as they are shown: all files of the kept conversations as one, because there can be hundreds."""
+    talks = [i for i in items if _is_talk(i)]
+    for i in items:
+        if not _is_talk(i):
+            yield i
+        elif i is talks[0]:
+            yield Item("data", i.label, i.path.parent, sum(t.size for t in talks))
+
+
 def render_plan(plan) -> str:
     home = plan.home
     lines = ["  These things will be deleted:", ""]
     n = 0
-    for item in plan.items:
+    for item in _one_line_each(plan.items):
         n += 1
         extra = ""
         if item.link:
@@ -1103,7 +1129,7 @@ def render_result(plan, res) -> str:
     lines = []
     if res.removed:
         lines += ["  Removed:"]
-        for item in res.removed:
+        for item in _one_line_each(res.removed):
             lines.append("   - %s (%s)" % (short(item.path, home), fmt_size(item.size)))
         lines.append("")
         if not res.failed:

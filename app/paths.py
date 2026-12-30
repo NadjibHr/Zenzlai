@@ -71,6 +71,11 @@ def keep_damaged(path: Path) -> None:
                            f"again empty.{kept}")
 
 
+def note_damaged(path: Path, text: str) -> None:
+    """The same kind of note for a file that is not started again empty."""
+    _DAMAGED[str(path)] = text
+
+
 def warnings() -> list[str]:
     """Plain notes about damaged files found since the program started."""
     return list(_DAMAGED.values())
