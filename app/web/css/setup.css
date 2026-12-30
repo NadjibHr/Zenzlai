@@ -109,6 +109,8 @@
 @container mine (max-width: 36rem) {
   .own { grid-template-areas: "sign name name" "facts facts facts" "acts acts acts"; }
   .facts { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
+  .facts .scores > span { display: block; }
+  .facts .scores > span:not(:last-child)::after { content: none; }
   .ic-actions { justify-content: flex-start; }
 }
 .under-table { align-items: flex-start; gap: .75rem 1.5rem; }
