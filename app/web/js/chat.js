@@ -519,6 +519,7 @@
     if (!text || S.busy) return;
     const files = E.chips, me = { k: "me", text, files: files.map((f) => f.path), at: S.history.length, full: files.map(fileBlock).join("") + text };
     if (S.image) me.pic = S.image;
+    if (S.unchange) S.unchange();                                   // Send in its box would take this question away as well
     $("input").value = ""; autoGrow(); clearImage(); E.chips = []; paintChips();
     await run(me, files);
   }
@@ -613,15 +614,17 @@
   function change(me) {
     const el = pair.get(me), bubble = el.querySelector(".bubble");
     const area = h("textarea", { rows: "3", "aria-label": "Change my question" }), send = h("button", { class: "btn small primary", type: "button" }, "Send");
+    let going = false;
+    const shut = S.unchange = () => { box.remove(); bubble.hidden = false; S.unchange = null; };
     const close = () => {
-      if (S.abort) S.abort.abort();                                 // it was already on its way
-      box.remove(); bubble.hidden = false; paintRedo(); (el.querySelector(".redo .icon-btn") || $("input")).focus();
+      if (going && S.abort) S.abort.abort();                        // it was already on its way
+      shut(); paintRedo(); (el.querySelector(".redo .icon-btn") || $("input")).focus();
     };
     const box = h("div", { class: "change" }, area, h("div", { class: "env-actions" }, send, h("button", { class: "btn small", type: "button", onclick: close }, "Cancel")));
     send.addEventListener("click", async () => {
       const text = area.value.trim();
-      if (!text || S.busy) return;
-      await redo(me, text);
+      if (!text || S.busy || !box.isConnected) return;
+      going = true; await redo(me, text); going = false;
       if (box.isConnected) area.focus();                            // it could not start: what was written stays
     });
     area.addEventListener("keydown", (e) => {
@@ -845,7 +848,7 @@
         release(); S.rec = null; LA.rail.rec = false;
         $("mic").classList.remove("rec"); $("mic").setAttribute("aria-label", "Start recording"); $("mic").style.removeProperty("--level"); icon("micIcon", "mic"); LA.paintRail(); paintLines();
         if (!voiceOn()) { hint("Voice was switched off, so the recording was dropped."); return; }
-        $("mic").disabled = true; hint("Turning your speech into English. A few seconds; the first time takes longer while the speech model loads.");
+        $("mic").disabled = true; hint("Turning your speech into English. A few seconds; the first time takes longer while the speech model loads." + (LA.state.running ? " Your chat model stays loaded." : ""));
         try {
           const r = await LA.api("/api/transcribe", new Blob(chunks, { type: recorder.mimeType }), true);
           if (!r.text) { hint("I could not make out any speech. Try again a little closer to the microphone.", true); return; }
