@@ -15,7 +15,10 @@
     return /no suitable graphics|on the processor using/i.test(r) ? "Runs on the processor, slow" : "Runs partly on the processor, slower";
   }
 
-  const voiceText = (data) => `Lets you dictate your prompts with the microphone. Adds about ${F.gbNum(data.voice.size_bytes || 3 * 1073741824)} GB of vocal model. You can turn it off at any time in Settings, on the chat page.`;
+  function voiceText(data) {
+    const gb = F.gbNum(data.voice.size_bytes || 3 * 1073741824);
+    return `Lets you dictate your prompts with the microphone. Adds about ${gb} GB of vocal model. You can turn it off at any time in Settings, on the chat page.`;
+  }
   function voiceOption(data, on, onChange) {
     const input = h("input", { type: "checkbox", id: "voiceOpt", onchange: () => onChange(input.checked) });
     input.checked = on;

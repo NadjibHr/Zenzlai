@@ -933,13 +933,14 @@ def purge_removed(model_id: str | None = None) -> bool:
     deleted now is tried again at the next start."""
     freed = False
     with _REMOVE_LOCK:
+        for mid in list(_UNDO) if model_id is None else [model_id]:
+            _end_undo(mid)
         try:
             root, notes = paths.data_root(), paths.load_settings().get("removed")
         except Exception:
             return False
         for mid in list(notes) if root is not None and isinstance(notes, dict) else []:
             if model_id in (None, mid):
-                _end_undo(mid)
                 try:
                     freed = _purge_one(root, mid) or freed
                 except Exception:
