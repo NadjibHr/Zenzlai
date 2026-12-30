@@ -171,6 +171,14 @@ def _served_alias(port):
         return None
 
 
+def context_limit():
+    """The largest memory window the running model was made for, or None when the engine does not say."""
+    try:
+        return int(_http("/v1/models", _port)[1]["data"][0]["meta"]["n_ctx_train"]) or None
+    except (KeyError, IndexError, TypeError, ValueError):
+        return None
+
+
 # ---------------------------------------------------------------- process identity (orphan check)
 
 def _pid_exe(pid):
@@ -409,11 +417,12 @@ def _result(ok, t0, error=None):
             "log": str(_log_path) if _log_path else "", "error": error}
 
 
-def start(model_id, extra_args=None, args_override=None, timeout=300, should_abort=None):
+def start(model_id, extra_args=None, args_override=None, timeout=300, should_abort=None, retry=True):
     """Load `model_id` and wait until it answers. Never raises for a failed start.
 
     `should_abort` (optional, callable) is polled while loading; when it returns True the
-    load is stopped (the tuner uses it so a cancel never waits for a full load)."""
+    load is stopped (the tuner uses it so a cancel never waits for a full load). `retry`: start
+    once more after a crash while loading."""
     global _proc, _model_id, _loading_id, _port, _log_path, _spawns
     t0 = time.time()
     with _lock:
@@ -468,7 +477,7 @@ def start(model_id, extra_args=None, args_override=None, timeout=300, should_abo
                 if outcome == "ready":
                     _model_id = model_id
                     return _result(True, t0)
-                if outcome == "died" and tries < 2 and not _aborted(should_abort) and time.time() - t0 < timeout:
+                if outcome == "died" and retry and tries < 2 and not _aborted(should_abort) and time.time() - t0 < timeout:
                     _stop_locked()
                     time.sleep(RETRY_PAUSE_S)     # often a driver hiccup right after another model unloaded
                     if not _aborted(should_abort):

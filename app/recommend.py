@@ -104,6 +104,11 @@ def ram_limits(ram_mb: int) -> tuple[int, int]:
     return min(RAM_CAUTION_MB, ram_mb * 3 // 8), min(RAM_LOW_MB, ram_mb * 3 // 16)
 
 
+def ram_level(left_mb: int, ram_mb: int) -> str:
+    caution, low = ram_limits(ram_mb)
+    return "ok" if left_mb >= caution else "caution" if left_mb >= low else "low"
+
+
 def ram_left(need: int, recipe: dict, hw: dict) -> tuple[int | None, str]:
     """(MB of normal memory left for everything else, "ok" / "caution" / "low"). A Mac has one memory for everything and
     its own reserve in _ceilings, so it is not judged here."""
@@ -122,8 +127,7 @@ def ram_left(need: int, recipe: dict, hw: dict) -> tuple[int | None, str]:
     if card and not expert and over <= need * SMALL_SPILL_FRACTION:
         return free, "ok"
     left = free - over - expert
-    caution, low = ram_limits(ram)
-    return left, "ok" if left >= caution else "caution" if left >= low else "low"
+    return left, ram_level(left, ram)
 
 
 def ram_note(left_mb: int | None, level: str) -> str | None:
@@ -131,6 +135,14 @@ def ram_note(left_mb: int | None, level: str) -> str | None:
         return None
     amount = f"about {left_mb / 1024:.0f} GB" if left_mb >= 1024 else "almost no memory"
     return f"Leaves {amount} for everything else on this PC."
+
+
+def ram_measured(left_mb: int, ram_mb: int, date: str | None) -> str | None:
+    """The same for what the optimiser measured, which takes the place of the estimate."""
+    if ram_level(left_mb, ram_mb) == "ok":
+        return None
+    amount = f"{_gb(left_mb)} GB" if left_mb >= 1024 else "almost no memory"
+    return f"Leaves {amount} for everything else on this PC, measured{f' on {date}' if date else ''}."
 
 
 def _est_ctx(variant: dict, recipe: dict, ceiling: int) -> int:

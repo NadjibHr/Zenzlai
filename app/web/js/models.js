@@ -388,22 +388,26 @@
     const showTune = tj && (tj.state === "running" || tj.id === M.tuneId);
     const qj = LA.jobs.filter((j) => j.kind === "quiz").slice(-1)[0];
     const showQuiz = qj && (qj.state === "running" || qj.state === "queued" || qj.id === M.quizId);
+    const look = JSON.stringify([showTune && [tj, LA.model(tj.model_id)], showQuiz && [qj, LA.model(qj.model_id)]]);
+    if (look === el.look) return;
+    el.look = look;
     const focused = el.contains(document.activeElement) && document.activeElement.dataset ? document.activeElement.dataset.k : null;
     LA.clear(el);
     if (showQuiz) {
       el.append(h("div", { class: "sec-title", text: "Quality test" }), quizPanel(qj));
-      if (focused) { const again = el.querySelector(`[data-k="${focused}"]`); if (again) again.focus(); }
     }
-    if (!showTune) return;
-    el.append(h("div", { class: "sec-title", text: "In progress" }));
-    const list = h("div", { class: "jobs" });
+    if (showTune) el.append(h("div", { class: "sec-title", text: tj.state === "running" ? "Optimising" : "Optimising has ended" }), h("div", { class: "jobs" }, tuneBox(tj)));
+    if (focused) { const again = el.querySelector(`[data-k="${focused}"]`); if (again) again.focus(); }
+  }
+  function tuneBox(tj) {
     const m = LA.model(tj.model_id) || { model_id: tj.model_id, name: LA.name(tj.model_id), tuned: false };
     const panel = LA.Catalog.tunePanel(m, tj, { trials: tj.trials });
-    if (tj.state === "running") panel.append(h("div", { class: "row-actions" }, h("button", { class: "btn small danger", type: "button", onclick: () => LA.api("/api/jobs/cancel", { job_id: tj.id }).then(LA.kick) }, "Stop optimising")));
-    else if (tj.state === "cancelled") panel.append(h("p", { class: "tune-msg", text: "Optimising was cancelled. Models keep their previous settings." }));
-    else if (tj.state === "error") panel.append(h("p", { class: "tune-msg", text: "Optimising stopped: " + (tj.error || "an error occurred") + " Models keep their previous settings." }));
-    list.append(panel);
-    el.append(list);
+    if (tj.state === "cancelled") panel.append(h("p", { class: "tune-msg", text: "Optimising was stopped. This model keeps the settings it had." }));
+    else if (tj.state === "error") panel.append(h("p", { class: "tune-msg", text: "Optimising stopped: " + (tj.error || "an error occurred") + " This model keeps the settings it had." }));
+    panel.append(h("div", { class: "row-actions" }, tj.state === "running"
+      ? h("button", { class: "btn small danger", type: "button", "data-k": "tune", onclick: () => LA.api("/api/jobs/cancel", { job_id: tj.id }).then(LA.kick).catch((e) => LA.toast(e.message, true)) }, "Stop optimising")
+      : h("button", { class: "btn small", type: "button", "data-k": "tune", onclick: () => { M.tuneId = null; renderProgress(); } }, "Close")));
+    return panel;
   }
 
   function quizChooser(m, busy) {
@@ -458,9 +462,26 @@
     return box;
   }
 
+  function toMenu(m) { const b = LA.$("mvInstalled").querySelector(`[data-k="more-${m.model_id}"]`); if (b) b.focus(); }
+  async function showTried(m) {
+    M.triedAsk = M.triedAsk === m.model_id ? null : m.model_id; M.tried = null; M.quizAsk = M.sizeAsk = null; M.opened = !!M.triedAsk; M.sig = ""; renderInstalled();
+    if (!M.triedAsk) return;
+    let got;
+    try { got = await LA.api("/api/tried/" + encodeURIComponent(m.model_id)); } catch (e) { got = { model_id: m.model_id, error: e.message }; }
+    if (M.triedAsk !== m.model_id) return;                           // closed meanwhile, or another one is open
+    M.tried = got; M.sig = ""; renderInstalled();
+  }
+  function triedBox(m) {
+    const got = M.tried, shut = h("button", { class: "btn small", type: "button", "data-k": "tried-close", onclick: () => { M.triedAsk = null; M.sig = ""; renderInstalled(); toMenu(m); } }, "Close");
+    if (M.opened) setTimeout(() => { const b = LA.$("mvInstalled").querySelector('[data-k="tried-close"]'); if (b) b.focus(); }, 0);      // looked up: the answer may have come and the box been built again
+    M.opened = false;
+    return h("div", { class: "size-ask", role: "group", "aria-label": "What was tried for " + m.name },
+      !got ? h("p", { text: "Reading what was tried…" }) : got.error ? h("p", { class: "note bad", role: "alert", text: got.error }) : [LA.Catalog.tried(m, got.trials), got.date ? h("p", { class: "caption", text: `Measured on ${got.date}.` }) : null], shut);
+  }
+
   function sizeChooser(m, known) {
     const opened = M.opened; M.opened = false;
-    const close = () => { M.sizeAsk = null; M.sig = ""; renderInstalled(); const b = LA.$("mvInstalled").querySelector(`[data-k="more-${m.model_id}"]`); if (b) b.focus(); };
+    const close = () => { M.sizeAsk = null; M.sig = ""; renderInstalled(); toMenu(m); };
     const shut = h("button", { class: "btn small quiet", type: "button", onclick: close }, "Close");
     if (!known || known.variants.length < 2) {
       if (opened) setTimeout(() => shut.focus(), 0);
@@ -483,7 +504,8 @@
   function renderInstalled() {
     const el = LA.$("mvInstalled"); if (!el) return;
     const st = LA.state, busy = st.busy;
-    const sig = JSON.stringify([st.installed, st.running, busy, M.quizAsk, M.sizeAsk, !!M.catalog]);
+    if (busy === "tuning") M.triedAsk = null;                        // it will be out of date
+    const sig = JSON.stringify([st.installed, st.running, busy, M.quizAsk, M.sizeAsk, M.triedAsk, !!M.catalog]);
     if (sig === M.sig) return;
     M.sig = sig; M.size = null;
     const had = el.contains(document.activeElement) && document.activeElement.dataset.k;
@@ -501,6 +523,7 @@
       const more = h("button", { class: "icon-btn", type: "button", popovertarget: "more-" + m.model_id, "data-k": "more-" + m.model_id, "aria-label": "More for " + m.name, title: "More" }, LA.icon("more"));
       const menu = h("div", { popover: true, role: "dialog", id: "more-" + m.model_id, class: "pop small", "aria-label": "More for " + m.name },
         item(m.tuned ? "Optimise again" : "Optimise", !!busy, async () => { try { const r = await LA.api("/api/tune", { model_ids: [m.model_id] }); M.tuneId = r.job_id; answer(m.model_id); LA.kick(); } catch (e) { LA.toast(e.message, true); } }, "Test this model again on this computer"),
+        m.tried ? item("What was tried", busy === "tuning", () => showTried(m), "The settings the last optimising tried, and why one was kept") : null,
         item("Test quality", !!busy, () => { M.quizAsk = M.quizAsk === m.model_id ? null : m.model_id; M.sizeAsk = null; M.quizPick[m.model_id] = new Set(((m.quiz_tests || {}).default) || ["reasoning"]); M.quizStrict[m.model_id] = false; M.opened = true; M.sig = ""; renderInstalled(); }, "Ask this model a few questions with known answers and count the right ones"),
         item("Change size", wait, () => { M.sizeAsk = M.sizeAsk === m.model_id ? null : m.model_id; M.sizeAt = ""; M.quizAsk = null; M.opened = true; M.sig = ""; renderInstalled(); }, "Download a larger or smaller version of this model in its place"),
         h("div", { class: "pop-end" }, item("Remove" + (info.bytes ? `, frees ${F.gb(info.bytes)}` : ""), wait, (e) => remove(m, e.currentTarget || e.target), "It can come back for 30 seconds")));
@@ -526,6 +549,7 @@
       const sub = (node) => row.append(h("div", { class: "own-more" }, node));
       if (M.quizAsk === m.model_id) sub(quizChooser(m, busy));
       if (M.sizeAsk === m.model_id) sub(sizeChooser(m, known));
+      if (M.triedAsk === m.model_id) sub(triedBox(m));
     });
     if (st.installed.length) el.append(h("div", { class: "mine" }, list));
     const untuned = st.installed.filter((m) => !m.tuned);

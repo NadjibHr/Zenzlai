@@ -40,8 +40,9 @@ Nothing you type is sent to the internet.
 
 **Optimizes each model on your machine**
 
-- Starts each model several times with different settings, measures its real speed while watching memory, and keeps the fastest setup that stays stable
-- Shows the result: how much conversation the model can remember and how fast it writes
+- Starts each model several times with different settings, measures its real speed while watching memory, and keeps the biggest conversation memory and the fastest settings that stay stable
+- Leaves enough normal memory free for your other programs, and measures a close result a second time before it decides
+- Shows every setting it tried with its measured speeds, which one was kept and why. **What was tried** in the menu of a model shows it again later
 - Asks before it starts, and can be run again at any time. A model that has not been optimized is marked **Not optimised** and runs with safe default settings.
 
 **Tests how good each model is**

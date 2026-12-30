@@ -560,7 +560,7 @@ def _mac_ram_free_mb() -> int | None:
 
 
 def live_memory() -> dict:
-    """Free memory right now. Cheap enough to call every second."""
+    """Free memory right now, and how much normal memory there is ("ram_mb", None when not read). Cheap enough to call every second."""
     forced = _forced_name()
     if forced:
         try:
@@ -574,12 +574,13 @@ def live_memory() -> dict:
                 vram_free = int(gpu.get("vram_mb", 0) * 0.9)
             return {"vram_free_mb": vram_free,
                     "ram_free_mb": int(prof.get("ram_mb", 0) * 0.5),
-                    "pressure": "normal"}
-    result = {"vram_free_mb": None, "ram_free_mb": 0, "pressure": None}
+                    "pressure": "normal", "ram_mb": int(prof.get("ram_mb", 0))}
+    result = {"vram_free_mb": None, "ram_free_mb": 0, "pressure": None, "ram_mb": None}
     try:
         if sys.platform == "win32":
             status = _win_memory_status()
             result["ram_free_mb"] = int(status.ullAvailPhys // MIB)
+            result["ram_mb"] = int(status.ullTotalPhys // MIB)
             result["pressure"] = _pressure_from_load(status.dwMemoryLoad)
             rows = _nvidia_query("memory.free")
             if rows:

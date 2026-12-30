@@ -266,7 +266,7 @@
   /* ================= 4. Optimise ================= */
   function tuneJob() { const t = LA.jobs.filter((j) => j.kind === "tune"); return t[t.length - 1] || null; }
   function stepOptimise(b) {
-    b.append(head("Optimising for this computer", "Each model is tested here for a few minutes to find the fastest settings that stay stable. The computer may be busy and fans may spin up. You can skip this and do it later from the Models page."));
+    b.append(head("Optimising for this computer", "Each model is started up to 12 times with different settings, to find the biggest conversation memory and the best speed that stay stable. This usually takes a few minutes for each model, longer on a slow computer. The computer may be busy and fans may spin up. You can skip this and do it later from the Models page."));
     b.append(h("div", { class: "jobs", id: "tuneList" }), h("div", { id: "tuneFoot", class: "row-actions" }));
     const untuned = LA.state.installed.filter((m) => !m.tuned);
     const job = tuneJob();
@@ -282,6 +282,10 @@
     if (!list || W.step !== 3) return;
     const job = tuneJob(), st = LA.state, running = job && job.state === "running";
     if (job && job.model_id) W.snap[job.model_id] = { trials: (job.trials || []).slice() };
+    const look = JSON.stringify([st.installed, job, W.tuneError, W.skipped]);
+    if (look === list.look) return;                                   // built again every second, a button would lose the keyboard
+    list.look = look;
+    const had = foot.contains(document.activeElement) && document.activeElement.dataset.k;
     LA.clear(list); LA.clear(foot);
     if (!st.installed.length) {
       list.append(h("div", { class: "empty-state" }, h("p", { text: "No models are installed yet, so there is nothing to optimise." }), h("button", { class: "btn", type: "button", onclick: () => W.go(1) }, "Choose models")));
@@ -292,17 +296,19 @@
       if (!live && !m.tuned) {
         const box = h("div", { class: "tune" }, h("div", { class: "tune-head" }, h("span", { class: "job-name" }, m.name, h("span", { class: "state-word", text: running ? "Waiting" : "Not optimised" }))));
         const why = !running && job && job.state === "error" ? "Optimising stopped: " + (job.error || "an error occurred") + " This model will run with safe settings."
-          : !running && job && job.state === "cancelled" ? "Optimising was cancelled. This model will run with safe settings."
+          : !running && job && job.state === "cancelled" ? "Optimising was stopped. This model will run with safe settings."
             : !running && W.tuneError ? W.tuneError : running ? "Waiting for its turn." : W.skipped ? "Skipped. This model runs with safe settings." : "";
         if (why) box.append(h("p", { class: "tune-msg", text: why }));
+        const seen = ((W.snap[m.model_id] || {}).trials || []).filter((t) => !t.model_id || t.model_id === m.model_id);
+        if (!running && seen.length) box.append(LA.Catalog.tried(m, seen));
         list.append(box);
       } else list.append(LA.Catalog.tunePanel(m, job, W.snap[m.model_id]));
     });
     const allTuned = st.installed.every((m) => m.tuned);
     if (running) {
-      foot.append(h("button", { class: "btn danger", type: "button", onclick: () => LA.api("/api/jobs/cancel", { job_id: job.id }).then(LA.kick).catch((e) => LA.toast(e.message, true)) }, "Stop optimising"),
+      foot.append(h("button", { class: "btn danger", type: "button", "data-k": "stop", onclick: () => LA.api("/api/jobs/cancel", { job_id: job.id }).then(LA.kick).catch((e) => LA.toast(e.message, true)) }, "Stop optimising"),
         h("span", { class: "spacer" }),
-        h("button", { class: "btn quiet", type: "button", onclick: skip }, "Skip for now"));
+        h("button", { class: "btn quiet", type: "button", "data-k": "skip", onclick: skip }, "Skip for now"));
       foot.append(h("p", { class: "caption", style: { flexBasis: "100%" }, text: "Skipping is fine: models then run with safe default settings, and you can optimise later from the Models page." }));
     } else if (allTuned) {
       foot.append(h("span", { class: "note good", text: "All models are optimised." }), h("span", { class: "spacer" }), h("button", { class: "btn primary", type: "button", onclick: () => W.go(4) }, "Continue"));
@@ -310,6 +316,8 @@
       foot.append(h("button", { class: "btn", type: "button", onclick: () => { W.tuneStarted = false; W.skipped = false; LA.store.del("la.wz.skipped", true); W.tuneError = null; W.fromDownload = true; W.go(3); } }, "Try again"), h("span", { class: "spacer" }),
         h("button", { class: "btn primary", type: "button", onclick: () => W.go(4) }, "Continue with safe settings"));
     }
+    const again = had && foot.querySelector(`[data-k="${had}"]`);
+    if (again) again.focus();
   }
   async function skip() {
     W.skipped = true; LA.store.set("la.wz.skipped", "1", true);

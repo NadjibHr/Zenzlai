@@ -5,17 +5,22 @@ Per model:
      engine lists in its --help. Every usable option is switched on, plus a compact (q8_0)
      memory-window cache and, on graphics cards, "--fit on" with a small margin.
   2. Context ladder: find the largest stable memory window ("context") among the recipe's
-     candidates. A first run at the smallest size gives a reference speed and the free graphics
+     candidates and, when the engine reports the model's own limit, the sizes above them. A first
+     run at the smallest size gives a reference speed and the free graphics
      memory; when the catalogue gives the memory cost per 1k tokens, the ladder jumps to the
      largest size that should fit, then climbs one size at a time; if the jump fails it walks
      down. Without a memory reading it simply climbs. A size counts as stable when the engine
-     loads, answers a short fixed request, stays alive, memory keeps a safety margin, and the
+     loads, answers a short fixed request, stays alive, memory keeps a safety margin, the
      writing speed stays at least COLLAPSE_RATIO of the best speed measured at a smaller size
-     (a sharp drop means the model spilled out of fast memory).
+     (a sharp drop means the model spilled out of fast memory), and enough normal memory stays
+     free for the rest of the PC (recommend.ram_limits).
   3. At the chosen size, compare a few options on the same request: each "tune": true recipe
      group is measured without it, then a larger batch (-ub) and, for MoE models that do not
-     fit the graphics card, an expert cache. The fastest stable set is kept.
+     fit the graphics card, an expert cache. The fastest stable set is kept; a close result is
+     measured once more and the averages decide.
   4. Save args, ctx, measurements and trials in settings.json. The engine is always left stopped.
+
+Each trial says whether it was kept and why. Exactly one is kept as soon as one start has worked.
 
 Author: Zenzlawi
 """
@@ -29,6 +34,7 @@ from pathlib import Path
 
 import catalogue
 import paths
+import recommend
 import runner
 
 try:
@@ -38,17 +44,23 @@ except Exception:          # detection module missing: tune on speed alone
 
 MAX_STARTS = 12            # engine starts allowed per model (a retry after a crash counts too)
 MAX_CTX_RUNGS = 6          # context sizes tried at most, the first one included
+MAX_CTX = 262144           # no size above this is tried, even when the model could take it
 COLLAPSE_RATIO = 0.80      # writing slower than 80% of the best smaller context = spilled
 VRAM_MARGIN_MB = 150       # free graphics memory that must remain while answering
 RAM_MARGIN_MB = 1024       # free system memory that must remain (not on Apple: pressure is used)
 GAIN_GEN = 1.03            # an option wins if writing is 3% faster (reading at most 15% slower) ...
 GAIN_PROMPT = 1.15         # ... or reading 15% faster (writing at most 3% slower)
+KEEP_GEN, KEEP_PROMPT = 0.97, 0.85     # the slowest the other one may get
+CLOSE_GEN, CLOSE_PROMPT = (1.01, 1.05), (1.10, 1.20)       # so near the limits above that a second measurement decides
+RAM_STEP_MB = 1024         # a smaller difference in free normal memory can come from other programs
+RAM_SHORT = 0.15           # hardware.py calls less free memory than this a shortage, which no trial survives
 LOAD_TIMEOUT = 300
 REQUEST_TIMEOUT = 240
 GEN_TOKENS = 200
 UBATCH = "1024"
 MOE_CACHE_MIB = "2048"
 FIT_TARGET_MIB = "256"
+FIT, FIT_TARGET = ("--fit", "-fit"), ("--fit-target", "-fitt")
 STEPS_PER_MODEL = 9        # first guess for the progress bar, refined once the plan is known
 
 _NOTES = (
@@ -66,6 +78,7 @@ PROMPT = (
     + "Write a day-by-day plan for next week, then list three risks and one improvement."
 )
 WARMUP_PROMPT = "Say hello in five words."
+FIRST, AGAIN, AGAIN_FAILED = "Starting point", "Close result: measured once more", "failed when it was measured again"
 
 _jobs = {}
 _order = []
@@ -158,6 +171,9 @@ def _run_job(jid):
             t = _ModelTuner(jid, mid, ev, prefix, models_after=len(ids) - i - 1)
             try:
                 res = t.run()
+            except Exception:
+                t.unfinished()
+                raise
             finally:
                 runner.stop()
             if res is None:
@@ -245,13 +261,81 @@ def _ctx_label(ctx):
     return f"{ctx // 1024}k" if ctx % 1024 == 0 else str(ctx)
 
 
+def more_sizes(cands, limit):
+    """Sizes above the catalogue's list, each twice the one before, as far as the model goes. None when the engine reports no limit."""
+    out, size = [], cands[-1] * 2
+    while size <= min(limit or 0, MAX_CTX):
+        out.append(size)
+        size *= 2
+    return out
+
+
+def _speeds(rec, ref):
+    """(writing, reading): how many times faster rec is than ref. A speed that was not reported counts as the same."""
+    return tuple(rec[k] / ref[k] if rec[k] and ref[k] else 1 for k in ("gen_tps", "prompt_tps"))
+
+
 def _better(rec, ref):
     """True when rec is meaningfully faster than ref."""
-    g, rg = rec["gen_tps"] or 0, ref["gen_tps"] or 0
-    p, rp = rec["prompt_tps"] or 0, ref["prompt_tps"] or 0
-    if g >= rg * GAIN_GEN and p >= rp * 0.85:
-        return True
-    return p >= rp * GAIN_PROMPT and g >= rg * 0.97
+    g, p = _speeds(rec, ref)
+    return (g >= GAIN_GEN and p >= KEEP_PROMPT) or (p >= GAIN_PROMPT and g >= KEEP_GEN)
+
+
+def _close(rec, ref):
+    """True when the difference is so near the limits of _better that a second measurement should decide."""
+    g, p = _speeds(rec, ref)
+    if (g > CLOSE_GEN[1] and p >= KEEP_PROMPT) or (p > CLOSE_PROMPT[1] and g >= KEEP_GEN):
+        return False                                    # clearly better already
+    return (CLOSE_GEN[0] <= g and p >= KEEP_PROMPT) or (CLOSE_PROMPT[0] <= p and g >= KEEP_GEN)
+
+
+# ---------------------------------------------------------------- what is said about a trial
+
+def _percent(ratio):
+    """1.1496 is 14.9: cut to one decimal, not rounded, so that a result just below a limit does not read like the limit."""
+    return int(round((ratio - 1) * 1000, 6)) / 10
+
+
+def _changes(rec, ref):
+    """[(percent, percent needed, too slow, "writes 4 % faster")] for writing and reading, without what is about the same."""
+    out = []
+    for word, ratio, gain, keep in zip(("writes", "reads"), _speeds(rec, ref), (GAIN_GEN, GAIN_PROMPT), (KEEP_GEN, KEEP_PROMPT)):
+        pct = _percent(ratio)
+        if abs(pct) >= 1:
+            out.append((pct, _percent(gain), ratio < keep, f"{word} {abs(pct):g} % {'faster' if pct > 0 else 'slower'}"))
+    return out
+
+
+def _bigger(rec, first):
+    """Why a bigger memory is kept, compared with the starting point."""
+    times = rec["ctx"] / first["ctx"]
+    slower = [text for pct, _, _, text in _changes(rec, first) if pct <= -3]
+    return f"{'twice' if times == 2 else f'{round(times, 1):g} times'} the memory, {', '.join(slower) or 'same speed'}"
+
+
+def _faster(rec, ref):
+    return ", ".join(c[3] for c in sorted(_changes(rec, ref), reverse=True))
+
+
+def _not_faster(rec, ref):
+    """Why an option that works is not kept."""
+    changes = _changes(rec, ref)
+    gains, losses = [c for c in changes if c[0] > 0], [c for c in changes if c[0] < 0]
+    if not gains:
+        return ", ".join(c[3] for c in losses) or "same speed"
+    pct, needed, _, text = max(gains, key=lambda c: c[0] / c[1])
+    price = [c[3] for c in losses if c[2]]
+    return f"{text}, but {price[0]}" if price else f"{text}, {needed:g} % is needed"
+
+
+def _new_record(model_id, label, ctx, args):
+    return {"model_id": model_id, "label": label, "ctx": ctx, "args": args, "ok": False, "prompt_tps": None, "gen_tps": None,
+            "load_s": None, "vram_free_mb": None, "ram_free_mb": None, "note": "", "kept": False, "why": ""}
+
+
+def _fail(rec, note, why):
+    rec.update(ok=False, note=note, why="Not kept: " + why)
+    return rec
 
 
 # ---------------------------------------------------------------- catalogue
@@ -270,8 +354,13 @@ class _ModelTuner:
         self.planned = STEPS_PER_MODEL
         self.done_steps = 0
         self.trials = []
+        self.best = None           # the trial that is kept so far
+        self.limit = None          # the model's own largest memory window, as far as the engine reports it
+        self.ram = self.low = None                # normal memory of this PC, and how much of it must stay free
         self.error = None
         self.spawn0 = runner.spawn_count()
+        with _jobs_lock:
+            self.earlier = list(_jobs[jid]["trials"])     # of the models before this one
 
     # ---- progress and cancel
     def say(self, msg):
@@ -330,14 +419,21 @@ class _ModelTuner:
                 continue
             if any(t not in flags for t in _flag_names(group)):
                 continue
-            (tune if g.get("tune") else kept).append(group)
+            if g.get("tune"):
+                tune.append(group)
+            elif group[0] in FIT + FIT_TARGET:
+                base += group                  # so the basic settings have it too: without it a model bigger than the card may not start
+            else:
+                kept.append(group)
         # compact memory-window cache: half the memory, speed about the same
         if not _has(base, "-ctk", "--cache-type-k") and {"-ctk", "-ctv"} <= flags:
             base += ["-ctk", "q8_0", "-ctv", "q8_0"]
         # graphics cards: let the engine fill the card, keeping a small margin
-        if self.backend in ("cuda", "vulkan") and "--fit" in flags and not _has(base, "--fit", "-fit"):
-            base += ["--fit", "on"]
-            if "--fit-target" in flags and not _has(base, "--fit-target", "-fitt"):
+        if self.backend in ("cuda", "vulkan") and "--fit" in flags:
+            have = base + [t for g in kept + tune for t in g]
+            if not _has(have, *FIT):
+                base += ["--fit", "on"]
+            if "--fit-target" in flags and not _has(have, *FIT_TARGET):
                 base += ["--fit-target", FIT_TARGET_MIB]
         for t in [t for t in _flag_names(base) if t not in flags]:
             base = _drop_flag(base, t)
@@ -347,18 +443,16 @@ class _ModelTuner:
         return base, kept, tune, sampling
 
     # ---- one measurement
-    def trial(self, label, ctx, args, message):
+    def measure(self, label, ctx, args, message, retry=True):
+        """Start the engine with these settings, ask once, stop it. "ok" means that it is stable, not that it is kept."""
         self.check()
         self.say(message)
-        full = list(args) + ["-c", str(ctx)] + list(self.sampling)
-        rec = {"model_id": self.mid, "label": label, "ctx": ctx, "args": full, "ok": False,
-               "prompt_tps": None, "gen_tps": None, "load_s": None, "vram_free_mb": None, "note": ""}
-        r = runner.start(self.mid, args_override=full, timeout=LOAD_TIMEOUT, should_abort=self.ev.is_set)
+        rec = _new_record(self.mid, label, ctx, args)
+        r = runner.start(self.mid, args_override=args, timeout=LOAD_TIMEOUT, should_abort=self.ev.is_set, retry=retry)
         self.check()
         rec["load_s"] = r.get("seconds")
         if not r.get("ok"):
-            rec["note"] = "Did not start: " + (r.get("error") or "unknown reason")
-            return self.record(rec)
+            return _fail(rec, "Did not start: " + (r.get("error") or "unknown reason"), "did not start")
         watch = _MemWatch()
         watch.start()
         m = None
@@ -372,35 +466,133 @@ class _ModelTuner:
                     break
                 self.ev.wait(0.1)
                 gone = runner.running() is None
-            rec["note"] = ("The engine stopped while answering." if gone
-                           else f"The request failed ({type(e).__name__}).")
+            if gone:
+                _fail(rec, "The engine stopped while answering.", "stopped while answering")
+            else:
+                _fail(rec, f"The request failed ({type(e).__name__}).", "gave no answer")
         finally:
             low = watch.stop()
         self.check()
-        rec["vram_free_mb"] = low["vram_free_mb"]
+        rec["vram_free_mb"], rec["ram_free_mb"] = low["vram_free_mb"], low["ram_free_mb"]
         if m is not None:
             rec["prompt_tps"], rec["gen_tps"] = m
             if runner.running() is None:
-                rec["note"] = "The engine stopped after answering."
+                _fail(rec, "The engine stopped after answering.", "stopped after answering")
             elif not m[1]:
-                rec["note"] = "No speed was reported."
+                _fail(rec, "No speed was reported.", "its speed could not be measured")
             elif low["vram_free_mb"] is not None and low["vram_free_mb"] < VRAM_MARGIN_MB:
-                rec["note"] = f"Graphics memory nearly full ({low['vram_free_mb']} MB free)."
+                _fail(rec, f"Graphics memory nearly full ({low['vram_free_mb']} MB free).", "the graphics card is almost full")
             elif (self.backend != "metal" and low["ram_free_mb"] is not None
                   and low["ram_free_mb"] < RAM_MARGIN_MB):
-                rec["note"] = f"System memory nearly full ({low['ram_free_mb']} MB free)."
+                _fail(rec, f"System memory nearly full ({low['ram_free_mb']} MB free).", "leaves almost no memory for the rest of your PC")
             elif low["pressure"] in ("warn", "critical"):
-                rec["note"] = "The computer ran short of memory."
+                _fail(rec, "The computer ran short of memory.", "the computer ran short of memory")
             else:
                 rec["ok"] = True
+                self.limit = self.limit or runner.context_limit()
         runner.stop()
-        return self.record(rec)
-
-    def record(self, rec):
-        self.trials.append(rec)
-        with _jobs_lock:
-            _jobs[self.jid]["trials"].append(dict(rec))
         return rec
+
+    def trial(self, label, ctx, args, message):
+        """Measure a new setting and put it on the list."""
+        rec = self.measure(label, ctx, list(args) + ["-c", str(ctx)] + list(self.sampling), message)
+        self.trials.append(rec)
+        self.publish()
+        return rec
+
+    def again(self, rec, reserved):
+        """Measure a setting once more; its speeds become the averages. `reserved`: starts that must be left afterwards."""
+        if "runs" in rec:
+            return True
+        self.planned += 1
+        new = self.measure(rec["label"], rec["ctx"], rec["args"], "Two settings are very close. Measuring once more to be sure.",
+                           retry=self.starts_left() - reserved >= 2)
+        if not new["ok"]:
+            _fail(rec, new["note"], AGAIN_FAILED)
+            return False
+        both = (dict(rec), new)
+        rec["runs"] = [[r["prompt_tps"], r["gen_tps"]] for r in both]
+        for key in ("prompt_tps", "gen_tps"):
+            got = [r[key] for r in both if r[key]]
+            rec[key] = round(sum(got) / len(got), 1) if got else None
+        for key in ("vram_free_mb", "ram_free_mb"):
+            rec[key] = min((r[key] for r in both if r[key] is not None), default=None)
+        return True
+
+    # ---- the decisions
+    def publish(self):
+        with _jobs_lock:
+            _jobs[self.jid]["trials"] = self.earlier + [dict(t) for t in self.trials]
+
+    def keep(self, rec, why, old=None):
+        """rec takes the place of the setting kept so far, which gets the reason `old`. "kept" is set nowhere else: there is never a second one."""
+        if self.best is not None:
+            self.best["kept"] = False
+            if self.best["why"] != FIRST:
+                self.best["why"] = "Not kept: " + old
+        self.best = rec
+        rec.update(kept=True, why=why if why == FIRST else "Kept: " + why)
+        self.publish()
+
+    def unfinished(self):
+        """Nothing was saved: the best so far must not read like the setting that is in use."""
+        for t in self.trials:
+            if t["why"] == AGAIN:
+                t["why"] = "Not decided: optimising did not finish"
+        if self.best is not None:
+            self.best["why"] = "Best so far, but not used: optimising did not finish"
+        self.publish()
+
+    def tight(self, rec):
+        """True when it leaves the rest of the PC less normal memory than it needs."""
+        return self.low is not None and rec["ram_free_mb"] is not None and rec["ram_free_mb"] < self.low
+
+    def too_tight(self, rec):
+        """Drops a setting that leaves too little normal memory when the best one so far leaves enough."""
+        if not self.tight(rec) or self.tight(self.best):
+            return False
+        _fail(rec, f"Leaves only {rec['ram_free_mb']} MB of normal memory.", f"leaves only {recommend._gb(rec['ram_free_mb'])} GB for the rest of your PC")
+        self.publish()
+        return True
+
+    def room_for(self, ctx):
+        """False when this size would by calculation take the memory of the rest of the PC: then it is not even started, because
+        a start like that can stop every other program. Counted from the last measurement; what the card has no room for goes to normal memory."""
+        best, kv = self.best, self.recipe.get("kv_mb_per_1k_ctx")
+        if self.low is None or not kv or best["ram_free_mb"] is None:
+            return True
+        card = max(0, (best["vram_free_mb"] or 0) - VRAM_MARGIN_MB)
+        left = best["ram_free_mb"] - max(0, (ctx - best["ctx"]) / 1024 * float(kv) - card)
+        return left >= max(0 if self.tight(best) else self.low, self.ram * RAM_SHORT)
+
+    def compare(self, rec, waiting):
+        """Whether an option takes the place of the best setting so far, at the same memory window: enough memory for the rest of
+        the PC first, then speed. `waiting`: options still to be tried. Their starts are not spent on a second measurement."""
+        best = self.best
+        if not rec["ok"] or self.too_tight(rec):
+            return False
+        if (self.tight(best) and (rec["ram_free_mb"] or 0) - best["ram_free_mb"] >= RAM_STEP_MB and not self.tight(rec)
+                and rec["gen_tps"] >= COLLAPSE_RATIO * best["gen_tps"]):
+            now, before = recommend._gb(rec["ram_free_mb"]), recommend._gb(best["ram_free_mb"])
+            self.keep(rec, f"leaves {now} GB for the rest of your PC, not {before} GB", f"leaves only {before} GB for the rest of your PC")
+            return True
+        if _close(rec, best) and self.starts_left() - 2 * waiting >= 2:
+            rec["why"] = AGAIN
+            self.publish()
+            if not self.again(rec, 2 * waiting + 1):
+                self.publish()
+                return False
+            if self.too_tight(rec):
+                return False
+            if not self.again(best, 2 * waiting):
+                self.keep(rec, "the setting before it " + AGAIN_FAILED, AGAIN_FAILED)
+                return True
+        if _better(rec, best):
+            self.keep(rec, _faster(rec, best), "a setting with the same conversation memory did better")
+            return True
+        rec["why"] = "Not kept: " + _not_faster(rec, best)
+        self.publish()
+        return False
 
     # ---- the procedure
     def run(self):
@@ -416,6 +608,8 @@ class _ModelTuner:
             return None
         runner.stop()
         before = _memory()
+        if before["ram_mb"] and self.backend != "metal":        # a Mac has one memory for everything and reports pressure instead
+            self.ram, self.low = before["ram_mb"], recommend.ram_limits(before["ram_mb"])[1]
         base, kept, tune, self.sampling = self.build_args(flags)
         min_ctx = int(self.recipe.get("min_ctx") or 0)
         cands = sorted({int(c) for c in (self.recipe.get("ctx_candidates") or []) if int(c) >= min_ctx})
@@ -426,74 +620,78 @@ class _ModelTuner:
 
         # ---------- context ladder, every usable option switched on
         current = base + [t for g in kept for t in g] + [t for g in tune for t in g]
-        first = self.trial("start", cands[0], current,
-                           f"Starting the model with a small memory window ({_ctx_label(cands[0])}).")
+        first = self.trial("start", cands[0], current, "Starting the model with safe settings and a small conversation memory.")
         if not first["ok"] and (kept or tune) and self.can_try():
             current, kept, tune = list(base), [], []
-            first = self.trial("basic settings", cands[0], current,
-                               f"Trying again with the basic settings only ({_ctx_label(cands[0])}).")
+            first = self.trial("basic settings", cands[0], current, "Trying again with the basic settings only.")
         if not first["ok"]:
-            self.error = ("This model could not run on this computer, even with the smallest memory "
-                          "window. " + first["note"])
+            self.error = ("This model could not run on this computer, even with the smallest conversation "
+                          "memory. " + first["note"])
             self.save(None)
             return None
-        best = first
+        self.keep(first, FIRST)
         best_gen = first["gen_tps"]
+        if self.limit:                          # the engine cuts off what is above it, so a bigger size would only take memory
+            cands = [c for c in cands if c <= max(self.limit, cands[0])]
+            if self.recipe:
+                cands += more_sizes(cands, self.limit)
         rungs = 1
         queue = self.ladder(cands, first)
+        self.planned = self.done_steps + min(len(queue), MAX_CTX_RUNGS - 1) + len(tune) + 1 + int(moe_knob)
         descending = False
         while queue and rungs < MAX_CTX_RUNGS and self.can_try():
             ctx = queue.pop(0)
+            if not self.room_for(ctx):
+                if descending:
+                    continue
+                break                           # the sizes after it need even more
             rec = self.trial(f"context {_ctx_label(ctx)}", ctx, current,
-                             (f"Trying a larger memory window ({_ctx_label(ctx)})." if not descending
-                              else f"Trying a slightly smaller memory window ({_ctx_label(ctx)})."))
+                             (f"Trying a bigger conversation memory ({_ctx_label(ctx)} tokens)." if not descending
+                              else f"Trying a slightly smaller conversation memory ({_ctx_label(ctx)} tokens)."))
             rungs += 1
             if rec["ok"] and rec["gen_tps"] < COLLAPSE_RATIO * best_gen:
-                rec["ok"] = False
-                rec["note"] = (f"Too slow at this size ({rec['gen_tps']:.0f} tokens/s instead of about "
-                               f"{best_gen:.0f}): the model no longer fits in fast memory.")
-                with _jobs_lock:
-                    _jobs[self.jid]["trials"][-1] = dict(rec)
-            if rec["ok"]:
-                best, best_gen = rec, max(best_gen, rec["gen_tps"])
+                _fail(rec, f"Too slow at this size ({rec['gen_tps']:.0f} tokens/s instead of about "
+                           f"{best_gen:.0f}): the model no longer fits in fast memory.", "too slow at this size")
+                self.publish()
+            if rec["ok"] and not self.too_tight(rec):
+                best_gen = max(best_gen, rec["gen_tps"])
+                self.keep(rec, _bigger(rec, first), "a bigger conversation memory works as well")
                 if descending:
                     break
                 continue
             if descending:
                 continue
-            lower = sorted((c for c in cands if best["ctx"] < c < ctx), reverse=True)
+            lower = sorted((c for c in cands if self.best["ctx"] < c < ctx), reverse=True)
             if not lower:
                 break
             queue, descending = lower, True
-        ctx = best["ctx"]
+        ctx = self.best["ctx"]
 
-        # ---------- A/B at that context
-        for g in tune:
-            if not self.can_try():
-                break
-            name = _group_name(g)
-            without = _remove_group(current, g)
-            rec = self.trial(f"without {name}", ctx, without,
-                             f"Comparing the speed without {name}, with the {_ctx_label(ctx)} memory window.")
-            if rec["ok"] and _better(rec, best):
-                current, best = without, rec
-        knobs = []
+        # ---------- A/B at that context: (label, options, added or taken away, message)
+        options = [(f"without {_group_name(g)}", g, False, "Measuring with one of the extra options switched off.") for g in tune]
         if _has(flags, "-ub", "--ubatch-size") and not _has(current, "-ub", "--ubatch-size"):
-            knobs.append(("larger batch", current + ["-ub", UBATCH], "Checking whether reading in bigger pieces is faster"))
+            options.append(("larger batch", ["-ub", UBATCH], True, "Checking whether reading in bigger pieces is faster."))
         if moe_knob and not _has(current, "--moe-cache-mib") and not self.fits_gpu(before, ctx):
-            knobs.append(("expert cache", current + ["--moe-cache-mib", MOE_CACHE_MIB],
-                          "Trying a graphics-memory cache for the expert layers"))
-        for label, args, msg in knobs:
+            options.append(("expert cache", ["--moe-cache-mib", MOE_CACHE_MIB], True,
+                            "Trying to keep often used parts of the model on the graphics card."))
+        self.planned = self.done_steps + len(options)
+        for i, (label, group, add, msg) in enumerate(options, 1):
             if not self.can_try():
                 break
-            rec = self.trial(label, ctx, args, f"{msg}, with the {_ctx_label(ctx)} memory window.")
-            if rec["ok"] and rec["gen_tps"] >= COLLAPSE_RATIO * best_gen and _better(rec, best):
-                current, best = args, rec
+            args = current + group if add else _remove_group(current, group)
+            if self.compare(self.trial(label, ctx, args, msg), len(options) - i):
+                current = args
 
+        best = self.best
+        if best["why"] == FIRST:
+            best["why"] = "Kept: nothing better was found"
+        elif best["label"].startswith("context"):
+            best["why"] = "Kept: " + _bigger(best, first)       # its speed can be an average by now
+        self.publish()
         self.save(best)
         with _jobs_lock:
             _jobs[self.jid]["message"] = self.prefix + (
-                f"Saved: memory window {_ctx_label(best['ctx'])}, writing about {best['gen_tps']:.0f} tokens per second.")
+                f"Saved: conversation memory {_ctx_label(best['ctx'])} tokens, writing about {best['gen_tps']:.0f} tokens per second.")
         return {"ctx": best["ctx"], "gen_tps": best["gen_tps"], "prompt_tps": best["prompt_tps"]}
 
     def ladder(self, cands, first):
@@ -528,12 +726,13 @@ class _ModelTuner:
             m = (s.get("models") or {}).get(self.mid)
             if m is None:            # removed meanwhile: do not bring it back
                 return
-            m["trials"] = trials
+            if best is not None or not m.get("tuned"):      # a try that failed does not replace the result that is in use
+                m["trials"] = trials
             if best is not None:
                 m["args"] = list(best["args"])
                 m["ctx"] = best["ctx"]
                 m["measured"] = {"prompt_tps": best["prompt_tps"], "gen_tps": best["gen_tps"],
-                                 "load_s": best["load_s"], "date": datetime.date.today().isoformat()}
+                                 "load_s": best["load_s"], "ram_free_mb": best["ram_free_mb"], "date": datetime.date.today().isoformat()}
                 m["tuned"] = True
             paths.save_settings(s)
 
@@ -542,13 +741,13 @@ class _ModelTuner:
 
 def _memory():
     if hardware is None:
-        return {"vram_free_mb": None, "ram_free_mb": None, "pressure": None}
+        return {"vram_free_mb": None, "ram_free_mb": None, "pressure": None, "ram_mb": None}
     try:
         m = hardware.live_memory() or {}
     except Exception:
         m = {}
     return {"vram_free_mb": m.get("vram_free_mb"), "ram_free_mb": m.get("ram_free_mb"),
-            "pressure": m.get("pressure")}
+            "pressure": m.get("pressure"), "ram_mb": m.get("ram_mb")}
 
 
 class _MemWatch:

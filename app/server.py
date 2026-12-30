@@ -135,8 +135,11 @@ def model_by_id(cat, model_id):
     return next((m for m in cat.get("models", []) if m.get("id") == model_id), None)
 
 
-def memory_note(model, variant_id, h):
-    """What an installed model leaves free, in words, or None when that is enough or not known."""
+def memory_note(model, variant_id, h, measured):
+    """What an installed model leaves free, in words, or None when that is enough or not known. A measured value counts, not the estimate."""
+    left, ram = measured.get("ram_free_mb"), h.get("ram_mb")
+    if left is not None and ram and h.get("backend") != "metal":
+        return recommend.ram_measured(left, ram, measured.get("date"))
     try:
         variant = next(v for v in model["variants"] if v["id"] == variant_id)
         return recommend.evaluate_variant(model, variant, h)["ram_note"]
@@ -165,9 +168,19 @@ def installed_models(s=None):
                     "tuned": bool(e.get("tuned")), "ctx": e.get("ctx"), "gen_tps": meas.get("gen_tps"), "intelligence": cm.get("intelligence"),
                     "quality": q if isinstance(q, dict) and q else None,
                     # extras used by the Models page
-                    "variant_id": e.get("variant_id"), "ram_note": memory_note(cm, e.get("variant_id"), h), "prompt_tps": meas.get("prompt_tps"), "load_s": meas.get("load_s"),
+                    "variant_id": e.get("variant_id"), "ram_note": memory_note(cm, e.get("variant_id"), h, meas), "tried": len(e.get("trials") or []), "prompt_tps": meas.get("prompt_tps"), "load_s": meas.get("load_s"),
                     "quiz_tests": {"offered": quiz.offered_tests(e), "default": quiz.default_tests(e)}})
     return out
+
+
+def tried_payload(model_id):
+    """What the optimiser tried for an installed model. An earlier version saved no reasons ("kept" and "why" are missing then)."""
+    model_id = unquote(model_id)
+    e = (settings().get("models") or {}).get(model_id)
+    if e is None:
+        raise ApiError("This model is not installed.", 404)
+    return {"model_id": model_id, "date": (e.get("measured") or {}).get("date"),
+            "trials": [{k: v for k, v in t.items() if k != "args"} for t in e.get("trials") or []]}
 
 
 THINKING_CAPS = {"short": 4096, "long": 16384}     # thinking tokens per answer for the chat's Thinking choice
@@ -964,6 +977,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"conversations": talk_call(conversations.listing)})
             elif path.startswith("/api/conversations/"):
                 self.send_json(talk_call(conversations.load, path[len("/api/conversations/"):]))
+            elif path.startswith("/api/tried/"):
+                self.send_json(tried_payload(path[len("/api/tried/"):]))
             elif path == "/api/report":
                 self.send_bytes(build_report().encode("utf-8"), "text/plain; charset=utf-8",
                                 extra={"Content-Disposition": 'attachment; filename="zenzlai-report.txt"'})

@@ -211,40 +211,70 @@
 
   /* ---------- tune (optimise) panel for one model ---------- */
   function tunePanel(model, job, final) {
-    const live = job && job.state === "running" && job.model_id === model.model_id;
-    const ended = job && job.model_id === model.model_id && (job.state === "error" || job.state === "cancelled") ? job.state : null;
+    const mine = job && job.model_id === model.model_id, live = mine && job.state === "running";
+    const ended = mine && (job.state === "error" || job.state === "cancelled") ? job.state : null;
     const box = h("div", { class: "tune" + (live ? " live" : "") + (ended === "error" ? " st-error" : "") });
     const head = h("div", { class: "tune-head" }, h("span", { class: "job-name" }, model.name,
-      h("span", { class: "state-word", text: live ? "Optimising" : model.tuned ? "Optimised" : ended === "error" ? "Failed" : ended === "cancelled" ? "Stopped" : "Waiting" })));
+      h("span", { class: "state-word", text: live ? "Optimising" : ended === "error" ? "Failed" : ended ? "Stopped" : model.tuned ? "Optimised" : "Waiting" })));
     box.append(head);
     if (live) {
+      const step = Math.max(1, job.step);                            // the one that runs now
       box.append(h("p", { class: "tune-msg", text: job.message || "Working…" }));
-      const pct = job.steps_total ? Math.min(100, (job.step / job.steps_total) * 100) : 0;
+      const pct = job.steps_total ? Math.min(100, ((step - 1) / job.steps_total) * 100) : 0;
       box.append(h("div", { class: "track", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(Math.round(pct)), "aria-label": "Optimising " + model.name }, h("i", { style: { width: pct.toFixed(1) + "%" } })));
-      head.append(h("span", { class: "note", text: job.steps_total ? `Step ${Math.min(job.step + 1, job.steps_total)} of ${job.steps_total}` : "" }));
+      head.append(h("span", { class: "note", text: job.steps_total ? `Step ${Math.min(step, job.steps_total)} of ${job.steps_total}` : "" }));
     }
     const trials = ((live ? job.trials : (final && final.trials)) || [])
       .filter((t) => !t.model_id || t.model_id === model.model_id);   // one job walks through several models
-    if (trials.length) box.append(trialTable(trials));
-    if (!live && model.tuned) box.append(h("p", { class: "tune-result", title: resultTitle(model.ctx), text: resultText(model.ctx, model.gen_tps) }));
+    if (trials.length) box.append(tried(model, trials, live));
+    if (!live && !ended && model.tuned && !keptOf(trials)) box.append(h("p", { class: "tune-result", title: resultTitle(model.ctx), text: resultText(model.ctx, model.gen_tps) }));
     return box;
   }
   function resultText(ctx, tps) {
     return F.pagesText(ctx) + (tps ? " · " + F.speedText(tps) : "");
   }
   const resultTitle = (ctx) => F.ctxTitle(ctx);
-  function trialTable(trials) {
-    const body = h("tbody");
-    trials.forEach((t) => body.append(h("tr", null,
-      h("td", { text: t.label || "Setting" }),
-      h("td", { class: "num", text: t.gen_tps ? Math.round(t.gen_tps) + " tokens/s" : "-" }),
-      h("td", { class: t.ok ? "okc" : "badc", text: t.ok ? "Works" : (t.note || "Did not work") }))));
-    const table = h("table", { class: "trials" }, 
-      h("thead", null, h("tr", null, h("th", { text: "Setting tried" }), h("th", { class: "num", text: "Speed" }), h("th", { text: "Result" }))), body);
-    const wrap = h("div", { class: "trials-wrap" }, table);
-    setTimeout(() => { wrap.scrollTop = wrap.scrollHeight; }, 0);
-    return wrap;
+
+  /* ---------- what the optimiser tried ---------- */
+  const SETTING = { start: "Safe start", "basic settings": "Only the basic settings", "larger batch": "Reads in bigger pieces", "expert cache": "Keeps more on the graphics card",
+    "without the draft helper": "Without guessing ahead", "without the expert cache": "Keeps less on the graphics card", "without the larger batch": "Reads in smaller pieces" };
+  const settingName = (label) => SETTING[label] || (/^context /.test(label) ? "Bigger memory" : /^without /.test(label) ? "Without one of the extra options" : label || "Setting");
+  /* The setting in use. A run that was stopped has a best one too, but nobody uses it: its words are different. */
+  const keptOf = (trials) => trials.find((t) => t.kept && /^Kept: /.test(t.why));
+  const num = (v) => (v < 100 ? Math.round(v * 10) / 10 : Math.round(v)).toLocaleString("en-US");
+  function headline(kept, first) {
+    const times = Math.round(kept.ctx / first.ctx * 10) / 10, why = kept.why.slice(6);
+    if (times > 1 && !/^context /.test(kept.label)) return `${times === 2 ? "Twice" : times + " times"} the memory`;     // its own words compare it with a setting of the same size
+    return why[0].toUpperCase() + why.slice(1);
+  }
+  function tried(m, trials, live) {
+    const known = trials.some((t) => "why" in t), kept = keptOf(trials), first = trials.find((t) => t.ok), top = (key) => Math.max(...trials.map((t) => t[key] || 0));
+    const box = h("div", { class: "tried", style: "--h:" + LA.hue(m) });
+    if (kept && !live) {
+      const more = kept.ctx > first.ctx ? ` instead of ${F.pages(first.ctx)}` : "";
+      box.append(h("p", { class: "tune-win", text: headline(kept, first) }),
+        h("p", { class: "tune-result", text: `${m.name} remembers about ${F.pages(kept.ctx)} pages of conversation${more}. It ${kept.prompt_tps ? `reads ${num(kept.prompt_tps)} and ` : ""}writes ${num(kept.gen_tps)} tokens per second.` }));
+    }
+    if (known) {
+      box.append(LA.svg("svg", { class: "tries-lines", viewBox: `0 0 600 ${trials.length * 14 + 10}`, height: trials.length * 14 + 10, preserveAspectRatio: "none", "aria-hidden": "true" },
+        ...trials.map((t, i) => LA.svg("path", { d: LA.wave(0, 600, i * 14 + 12, 4, 150, i * 0.5), ...(t === kept ? { class: "kept" } : {}) }))));
+      box.append(h("p", { class: "caption", text: "One line for each setting that was tried." + (!kept ? "" : live ? " The coloured one is the best so far." : " The coloured one was kept.") }));
+    }
+    const cell = (name, value, most, unit) => h("td", { role: "cell", "data-l": name }, value ? unit(value) : "Not measured", value ? h("span", { class: "spd" }, h("i", { style: { width: Math.round(value / most * 100) + "%" } })) : null);
+    const speed = (v) => num(v) + " tokens/s", names = ["Setting", "Conversation memory", "Reading", "Writing", "Result"];
+    const words = (t) => !t.why ? (t.ok ? (known ? "Measured" : "Works") : t.note || "Did not work") : live ? t.why.replace(/^Kept: /, "Best so far: ") : t.why;
+    // the roles are written out because a narrow panel shows the rows as blocks, and then the browser forgets that this is a table
+    box.append(h("table", { class: "tries", role: "table", "aria-label": "What was tried" },
+      h("thead", { role: "rowgroup" }, h("tr", { role: "row" }, names.map((n) => h("th", { role: "columnheader", scope: "col", text: n })))),
+      h("tbody", { role: "rowgroup" }, trials.map((t) => h("tr", { role: "row", class: t === kept ? "kept" : null },
+        h("td", { role: "cell", class: "what", text: settingName(t.label) }),
+        cell(names[1], t.ctx, top("ctx"), (v) => F.ctx(v) + " tokens"), cell(names[2], t.prompt_tps, top("prompt_tps"), speed), cell(names[3], t.gen_tps, top("gen_tps"), speed),
+        h("td", { role: "cell", class: "res" }, words(t), t.runs ? h("span", { class: "sub", text: "Average of 2 measurements" }) : null))))));
+    const free = kept && !live ? [kept.vram_free_mb && F.mb(kept.vram_free_mb) + " of the graphics card", kept.ram_free_mb && F.mb(kept.ram_free_mb) + " of normal memory"].filter(Boolean) : [];
+    if (free.length) box.append(h("p", { class: "caption", text: `With the setting that was kept, ${free.join(" and ")} stayed free.` }));
+    box.append(h("p", { class: "caption", text: known ? "Each setting answered the same question, less than a page long. A long conversation can be slower." : "Measured by an earlier version of Zenzlai, which did not write down why a setting was kept." }));
+    return box;
   }
 
-  LA.Catalog = { shop, picker, sizeOf, voiceOption, jobList, tunePanel, resultText, resultTitle };
+  LA.Catalog = { shop, picker, sizeOf, voiceOption, jobList, tunePanel, tried, resultText, resultTitle };
 })();
