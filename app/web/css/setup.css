@@ -242,8 +242,6 @@
 .qopt input:disabled, .qopt input:disabled + b { opacity: .5; cursor: not-allowed; }
 .hf-found .confirm { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; padding: .75rem; border: 1px solid var(--bad); border-radius: 12px; background: var(--bad-tint); color: var(--ink); font-size: .875rem; }
 .loading-box .btn { margin-left: auto; }
-.collapse > summary { list-style: none; cursor: pointer; }
-.collapse > summary::-webkit-details-marker { display: none; }
 /* a look-up that failed: the box says so, not only the message below it */
 .textbox.bad { border-color: var(--bad); box-shadow: 0 0 0 1px var(--bad); }
 

@@ -132,6 +132,7 @@ h1, h2 { font-family: var(--display); font-weight: 600; text-wrap: balance; }
 .notice pre { margin: .4rem 0 0; padding: .5rem .625rem; font: .75rem/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); background: var(--sheet); border: 1px solid var(--line); border-radius: 9px; max-height: 9rem; overflow: auto; }
 .notes { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); z-index: 20; display: grid; justify-items: center; gap: .5rem; width: max-content; max-width: min(34rem, 92vw); }
 .toast, .undo .notice { background: var(--over); border-color: var(--line); box-shadow: var(--shadow); }
+body[data-view="chat"] .notes:has(.undo:not([hidden])) { top: 3.75rem; bottom: auto; }      /* for 30 seconds: not over the message box */
 .undo { display: grid; justify-items: center; gap: .5rem; }
 .toast.error { background: linear-gradient(var(--bad-tint), var(--bad-tint)), var(--over); border-color: var(--bad); }
 @keyframes turn { to { transform: rotate(360deg); } }
