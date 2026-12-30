@@ -484,7 +484,7 @@ class _ModelTuner:
                 _fail(rec, "The engine stopped after answering.", "stopped after answering")
             elif not m[1]:
                 _fail(rec, "No speed was reported.", "its speed could not be measured")
-            elif low["vram_free_mb"] is not None and low["vram_free_mb"] < VRAM_MARGIN_MB:
+            elif low["vram_free_mb"] is not None and low["vram_free_mb"] < self.spare(ctx):
                 _fail(rec, f"Graphics memory nearly full ({low['vram_free_mb']} MB free).", "the graphics card is almost full")
             elif (self.backend != "metal" and low["ram_free_mb"] is not None
                   and low["ram_free_mb"] < RAM_MARGIN_MB):
@@ -564,7 +564,7 @@ class _ModelTuner:
         return (self.start_ram or 0) - RAM_STEP_MB if self.tight(self.best) else self.low
 
     def spare(self, ctx):
-        """MB of the graphics card that must stay free by calculation."""
+        """MB of the graphics card that must stay free at this size."""
         return SPARE_VRAM_MB if self.listed and ctx > self.listed else VRAM_MARGIN_MB
 
     def room_for(self, ctx):

@@ -326,6 +326,12 @@ def refuse_while_busy(then):
         raise ApiError("A quality test is running. Wait for it to finish, or stop it, " + then, 409)
 
 
+def refuse_while_replaced(ids):
+    """409 while another version of one of these models is downloaded: the results of the old one would be saved for the new one."""
+    if any(download.job_of(i) == "running" for i in ids):
+        raise ApiError("Another version of this model is being downloaded. Wait for it to finish, or pause it, then try again.", 409)
+
+
 def downloads_payload():
     open_jobs = [j for j in download_jobs() if j.get("state") in ("running", "paused")]
     total = sum(j.get("total_bytes") or 0 for j in open_jobs)
@@ -602,6 +608,7 @@ def start_quiz(body):
     if LOADING["model_id"]:
         raise ApiError("A model is loading for the chat. Try again in a moment.", 409)
     refuse_while_busy("then try again.")
+    refuse_while_replaced([mid])
     try:
         return {"job_id": quiz.start(mid, tests, strict=strict)}
     except ValueError as e:
@@ -621,8 +628,7 @@ def start_tune(body):
     if LOADING["model_id"]:
         raise ApiError("A model is loading for the chat. Try again in a moment.", 409)
     refuse_while_busy("then try again.")
-    if any(download.job_of(i) == "running" for i in ids):
-        raise ApiError("Another version of this model is being downloaded. Wait for it to finish, or pause it, then try again.", 409)
+    refuse_while_replaced(ids)
     try:
         return {"job_id": tuner.start(ids)}
     except Exception as e:
