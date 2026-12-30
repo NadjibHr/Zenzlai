@@ -1,33 +1,46 @@
 /* Chat: automatic or manual model, streaming answers, pictures, voice switch, microphone, the lines and the Details panel. */
 (function () {
   "use strict";
-  const LA = window.LA, $ = LA.$, h = LA.h, esc = LA.esc;
+  const LA = window.LA, $ = LA.$, h = LA.h;
   const S = { mode: "auto", convKey: null, history: [], shown: [], conv: {}, want: null, image: null, busy: false, abort: null, rec: null, micStarting: false, sig: "", voiceBusy: false, used: null, last: null, live: null, statsFor: null, written: 0, est: false };
   const icon = (id, name) => $(id).firstElementChild.setAttribute("href", "#i-" + name);
 
-  /* ---------- small markdown ---------- */
+  /* ---------- small markdown: nodes, never markup ---------- */
+  const MARKS = /`([^`]+)`|\*\*([^*]+)\*\*|(^|[\s(])\*([^*\s][^*]*)\*/g;
   function inline(s) {
-    return esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-      .replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>");
+    const out = [];
+    let at = 0;
+    for (const m of s.matchAll(MARKS)) {
+      out.push(s.slice(at, m.index) + (m[3] || ""), m[1] ? h("code", { text: m[1] }) : m[2] ? h("strong", null, inline(m[2])) : h("em", null, inline(m[4])));
+      at = m.index + m[0].length;
+    }
+    return out.concat(s.slice(at)).filter((x) => x !== "");
   }
-  function md(src) {
+  function codeBox(part, done) {
+    const nl = part.indexOf("\n"), tag = nl < 0 ? "" : part.slice(0, nl).trim().split(/\s/)[0], text = (nl < 0 ? part : part.slice(nl + 1)).replace(/\n$/, "");
+    return h("div", { class: "code" }, h("div", { class: "code-head" }, h("span", { text: LA.codeName(tag) }), done ? copyBtn("Copy the code", text, "Copy").reverse() : null),
+      h("pre", { tabindex: done ? "0" : null, "aria-label": done ? "Code" : null }, h("code", null, done ? LA.code(text, tag) : text)));
+  }
+  function md(src, done) {
     const out = [];
     src.split(/```/).forEach((part, i) => {
-      if (i % 2) { const nl = part.indexOf("\n"); out.push("<pre><code>" + esc(nl < 0 ? part : part.slice(nl + 1)).replace(/\n$/, "") + "</code></pre>"); return; }
+      if (i % 2) { out.push(codeBox(part, done)); return; }
       let list = null, para = [];
-      const flushP = () => { if (para.length) { out.push("<p>" + para.map(inline).join("<br>") + "</p>"); para = []; } };
-      const flushL = () => { if (list) { out.push(`<${list.t}>` + list.items.map((x) => "<li>" + inline(x) + "</li>").join("") + `</${list.t}>`); list = null; } };
+      const flushP = () => { if (para.length) { out.push(h("p", null, para.map((x, n) => [n ? h("br") : null, inline(x)]))); para = []; } };
+      const flushL = () => { if (list) { out.push(h(list.t, null, list.items.map((x) => h("li", null, inline(x))))); list = null; } };
       part.split("\n").forEach((line) => {
         const hd = line.match(/^(#{1,4})\s+(.*)$/), ul = line.match(/^\s*[-*]\s+(.*)$/), ol = line.match(/^\s*\d+[.)]\s+(.*)$/);
-        if (hd) { flushP(); flushL(); const n = Math.min(hd[1].length + 2, 5); out.push(`<h${n}>` + inline(hd[2]) + `</h${n}>`); }
+        if (hd) { flushP(); flushL(); out.push(h("h" + Math.min(hd[1].length + 2, 5), null, inline(hd[2]))); }
         else if (ul || ol) { flushP(); const t = ul ? "ul" : "ol"; if (!list || list.t !== t) { flushL(); list = { t, items: [] }; } list.items.push((ul || ol)[1]); }
         else if (!line.trim()) { flushP(); flushL(); }
         else { flushL(); para.push(line); }
       });
       flushP(); flushL();
     });
-    return out.join("");
+    return out;
   }
+  /* Colours and Copy come when the answer is complete: until then its code changes with every word. */
+  const fill = (box, text, done) => LA.clear(box).append(...md(text, done));
 
   function hint(text, error) { const t = text || ""; if ($("hint").textContent !== t) $("hint").textContent = t; $("hint").classList.toggle("error", !!error); }
   const tell = (text, error) => (document.body.dataset.view === "chat" ? hint : LA.toast)(text, error);        // the side bar is there on the Models page too
@@ -452,13 +465,14 @@
     box.remove(); at.focus();
     return ok;
   }
-  function copyBtn(label, text) {
+  function copyBtn(label, text, word) {
     const said = h("span", { class: "copied" });
     let timer = 0;
-    return [small("copy", label, async () => {
+    const go = async () => {
       said.textContent = (await copy(text)) ? "Copied" : "Could not copy";
       clearTimeout(timer); timer = setTimeout(() => { said.textContent = ""; }, 1400);
-    }), said];
+    };
+    return [word ? h("button", { class: "btn small quiet", type: "button", "aria-label": label, onclick: go }, LA.icon("copy"), word) : small("copy", label, go), said];
   }
   /* what the model thought: under one line that opens. It is never sent back to the model. */
   function addThought(el, x) {
@@ -480,7 +494,7 @@
   const addLine = (x, before) => put(x, h("p", { class: "tool-line", text: x.text }), before);
   function addMark(x) {
     document.querySelectorAll("#messages .msg, #messages .notice, #messages .compact-mark, #messages .tool-line, #messages .tool-card").forEach((e) => e.classList.add("compacted"));
-    const body = h("div", { class: "text" }); body.innerHTML = md(x.text);
+    const body = h("div", { class: "text" }); fill(body, x.text, true);
     put(x, h("div", { class: "compact-mark" }, h("p", { text: "Conversation compacted. Earlier messages above are summarised for the model." }),
       h("details", null, h("summary", { text: "Show the summary" }), body)));
   }
@@ -557,7 +571,7 @@
       const partial = acc.out.trim(), el = acc.el;
       if (el && partial) {
         // Stop (or a dropped connection) after some text: keep the question and what was shown, so "continue" has a thread to follow
-        const t = el.querySelector(".thinking"); if (t) t.remove();
+        fill(el.querySelector(".text"), acc.out, true);
         const x = pair.get(el); x.end = e.name === "AbortError" ? "Stopped" : "Interrupted"; stamp(el, x);
         S.history.push({ role: "assistant", content: acc.out });
         keepStats(acc.st);
@@ -644,7 +658,7 @@
         if (!m.tool_calls) return;
         rested();
         // what the model wrote before asking stays as its own message; what it writes next gets a new one
-        if (out.trim()) { el = acc.el = addAi(id); box = el.querySelector(".text"); x = pair.get(el); spent = 0; }
+        if (out.trim()) { fill(box, out, true); el = acc.el = addAi(id); box = el.querySelector(".text"); x = pair.get(el); spent = 0; }
         else { const t = el.querySelector(".tlabel"); if (t) t.textContent = "Working with files"; }
         out = acc.out = ""; thought = false; phase("read");
       });
@@ -680,7 +694,7 @@
           }
         }
         if (d.reasoning_content && thought && !over) { x.thought += d.reasoning_content; el.querySelector(".think p").append(d.reasoning_content); scrollDown(); }
-        if (d.content) { if (!out) { rested(); started = Date.now(); phase("write"); } out += d.content; acc.out = x.text = out; box.innerHTML = md(out); scrollDown(); }
+        if (d.content) { if (!out) { rested(); started = Date.now(); phase("write"); } out += d.content; acc.out = x.text = out; fill(box, out); scrollDown(); }
         paintInfo();
       }
     }
@@ -689,7 +703,7 @@
       drop(el); acc.el = null; return res;
     }
     if (!out.trim()) throw Object.assign(new Error("The model returned no answer text. It may have used its whole budget thinking; set Thinking to Off or Short and try again, or choose another model."), { empty: true });
-    x.speed = speed; x.secs = Math.round((Date.now() - started) / 1000); stamp(el, x);
+    x.speed = speed; x.secs = Math.round((Date.now() - started) / 1000); fill(box, out, true); stamp(el, x);
     res.text = out; return res;
   }
 
@@ -777,7 +791,7 @@
     if (S.busy || old.length < 4 || !LA.model(id)) return;
     S.busy = true; S.abort = new AbortController(); hint(""); setSend(true); LA.paintRail();
     const n = notice("Compacting the conversation…");
-    const sink = h("div"); sink.innerHTML = '<div class="text"><span class="tlabel"></span></div><div class="stamp"></div>';   // stream() writes here; only the summary is shown
+    const sink = h("div", null, h("div", { class: "text" }), h("div", { class: "stamp" }));   // stream() writes here; only the summary is shown
     let fail = null;
     try {
       await ensureModel(id);
@@ -910,7 +924,7 @@
   /* ---------- open a kept conversation ---------- */
   const DRAW = {
     me: addUser, line: (x) => addLine(x), mark: addMark,
-    ai: (x) => { const el = put(x, aiBox(x)); el.querySelector(".text").innerHTML = md(x.text); if (x.thought) addThought(el, x); if (x.end || x.secs !== undefined) stamp(el, x); },
+    ai: (x) => { const el = put(x, aiBox(x)); fill(el.querySelector(".text"), x.text, true); if (x.thought) addThought(el, x); if (x.end || x.secs !== undefined) stamp(el, x); },
     note: (x) => addNote(x.text, x.error),
     // never offered again: the file may have changed since
     edit: (x) => addCard(x, null, h("p", { class: "env-msg" + (x.bad ? " bad" : ""), text: x.said || "Not decided." })),

@@ -58,6 +58,7 @@ Nothing you type is sent to the internet.
 - Dark and light: Zenzlai follows your computer, or you choose one in **Settings**
 - The moving lines above the text box show what the model is doing: loading, reading, thinking or writing. More lines mean a smarter model, and the colour shows what it does best.
 - A **Thinking** setting for models that think before answering: **Off** answers at once, **Short** (the default) thinks briefly, **Long** thinks at length for hard problems. Your choice is remembered.
+- Code in answers is coloured (C, C++, Arduino, Python, JavaScript, TypeScript, JSON and shell) and has its own **Copy** button
 - What the model thought stands above its answer, under one line that opens
 - **Copy** an answer, **ask again**, or **change your last question**: the new answer takes the place of the last one. Files that the model already changed stay changed
 - Attach a picture (schematic, screenshot, photo) with the **+** button, for models that read images

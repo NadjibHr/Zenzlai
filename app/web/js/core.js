@@ -25,7 +25,6 @@
     return el;
   };
   LA.clear = (el) => { while (el.firstChild) el.removeChild(el.firstChild); return el; };
-  LA.esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const NS = ["http:", "", "www.w3.org", "2000", "svg"].join("/"); // XML namespace name, never fetched
   LA.svg = function (tag, attrs, ...kids) {
     const el = document.createElementNS(NS, tag);
