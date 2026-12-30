@@ -88,6 +88,8 @@
 .own > .sign { grid-area: sign; }
 .own-name { grid-area: name; min-width: 0; overflow-wrap: anywhere; }
 .own-use, .own .sub, .facts dt { color: var(--ink2); }
+.own-eyes { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; }
+.own-eyes:has(.btn) { margin-block: .5rem; }
 .own .sub { display: block; }
 .ic-actions { grid-area: acts; display: flex; flex-wrap: wrap; gap: .375rem; justify-content: flex-end; }
 .facts { grid-area: facts; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr); gap: .75rem 1.25rem; margin: 0; }

@@ -501,11 +501,19 @@
     catch (e) { LA.undoFocus = null; LA.toast(e.message, true); button.disabled = false; }
   }
 
+  /* What is missing before this model can read pictures. */
+  function eyes(m, busy) {
+    if (m.pictures === "engine") return ["Can read pictures with a newer engine. Update it in Settings."];
+    const job = LA.jobs.find((j) => j.kind === "model" && String(j.target).split("/")[0] === m.model_id && ["running", "paused"].includes(j.state));
+    if (job) return [job.state === "paused" ? "Its picture part is paused." : "Its picture part is on its way."];
+    return ["Can read pictures too. ", h("button", { class: "btn small", type: "button", "data-k": "eyes-" + m.model_id, disabled: busy === "tuning" || busy === "testing",
+      onclick: async () => { try { const r = await LA.api("/api/models/pictures", { model_id: m.model_id }); M.ids = M.ids.concat(r.job_ids || []); await LA.kick(); goTop(); } catch (e) { LA.toast(e.message, true); } } }, `Add pictures, ${F.gb(m.pictures_bytes)}`)];
+  }
   function renderInstalled() {
     const el = LA.$("mvInstalled"); if (!el) return;
     const st = LA.state, busy = st.busy;
     if (busy === "tuning") M.triedAsk = null;                        // it will be out of date
-    const sig = JSON.stringify([st.installed, st.running, busy, M.quizAsk, M.sizeAsk, M.triedAsk, !!M.catalog]);
+    const sig = JSON.stringify([st.installed, st.running, busy, st.installed.map((m) => m.pictures === "add" && eyes(m)[0]), M.quizAsk, M.sizeAsk, M.triedAsk, !!M.catalog]);
     if (sig === M.sig || (M.sig && el.querySelector(":popover-open"))) return;      // an open menu is not taken away by the poll: the next one after it closes paints
     M.sig = sig; M.size = null;
     const had = el.contains(document.activeElement) && document.activeElement.dataset.k;
@@ -539,6 +547,7 @@
             m.tuned ? null : h("span", { class: "badge notopt", tabindex: "0", title: "Not optimised yet: this model runs with safe default settings. Open its menu and press Optimise to tune it for this computer.", text: "Not optimised" })),
           h("p", { class: "own-use", text: LA.roleWords(m) }),
           m.ram_note ? h("p", { class: "ram-note", text: m.ram_note }) : null,
+          m.pictures ? h("p", { class: "own-eyes" }, ...eyes(m, busy)) : null,
           info.quant ? h("span", { class: "v-line", text: info.quant + (info.bytes ? " · " + F.gb(info.bytes) : "") }) : null,
           m.custom && m.repo ? h("p", { class: "repo-line", text: "huggingface.co/" + m.repo }) : null),
         h("dl", { class: "facts" }, fact("Speed", ...speed),

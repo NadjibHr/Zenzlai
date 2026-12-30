@@ -14,7 +14,7 @@ Running AI on your own computer normally means days of homework: working out whi
 - tests how good each model really is, so you don't have to take anyone's word for it
 - opens a chat in your web browser and picks the right model for each question
 
-Nothing you type is sent to the internet.
+Your questions, conversations and files are never sent to the internet.
 
 - Works on **Windows 10/11** (64-bit) and on **Macs with an Apple chip** (M1 or newer, macOS 13 or later)
 - No account, no subscription, no terminal commands on Windows (one on a Mac), works offline once installed
@@ -36,6 +36,7 @@ Nothing you type is sent to the internet.
 - Downloads the right engine for your machine (NVIDIA, AMD/Intel, processor only, or Apple chip) and the models you chose, into the folder you pick
 - All downloads run at the same time. Each one has pause, continue and cancel, and says how much is left
 - Resumes by itself if the connection drops or the download server is slow
+- Tells you when there is a newer engine, the program that runs the models. Nothing changes until you press **Update**. The new one is checked and tried before it is used, and **Settings** has a button to go back to the one before
 - If you close Zenzlai, what is downloaded is kept. The next time, unfinished downloads wait, paused, until you continue them
 
 **Optimizes each model on your machine**
@@ -62,7 +63,7 @@ Nothing you type is sent to the internet.
 - Code in answers is coloured (C, C++, Arduino, Python, JavaScript, TypeScript, JSON and shell) and has its own **Copy** button
 - What the model thought stands above its answer, under one line that opens
 - **Copy** an answer, **ask again**, or **change your last question**: the new answer takes the place of the last one. Files that the model already changed stay changed
-- Attach a picture (schematic, screenshot, photo) with the **+** button, for models that read images
+- Attach a picture (schematic, screenshot, photo) with the **+** button, for models that read images. Muse Glimmer 1.5 loads its picture part only while a conversation has a picture, because it answers more slowly with it
 - A **Details** panel on the right shows how full the model's memory (its context) is, the speed and size of the last answer, and the model's settings; it stays closed until you open it
 - **Compact**, in the **Details** panel, frees the model's memory in a long conversation: the model writes a summary of the conversation so far and continues from it and your last exchange. The summary is written by the model, so some details can be lost; you can open it to check.
 - **Can keep your conversations, if you choose it.** The side bar asks you once, and nothing is kept before you answer. After **Keep them**, your conversations are listed there: open one and go on, search the titles, or delete one (**Undo** brings it back for 30 seconds)
@@ -84,7 +85,8 @@ Nothing you type is sent to the internet.
 **Stays private**
 
 - The app only listens on your own computer (127.0.0.1); other devices on your network cannot reach it
-- The only internet traffic is the downloads you start
+- Zenzlai goes online for the downloads you start, to look up a model you add yourself, and once a day to ask GitHub whether there is a newer engine. **Look for newer versions** in **Settings** switches that last one off
+- Your questions, conversations and files are never sent anywhere
 - Conversations are not kept unless you choose it. If you do, your questions, the answers, the thoughts of the model, pictures and the text of attached files are written to the folder `conversations` in Zenzlai's data folder (by default `Zenzlai-data` in your personal folder). They stay on your computer, but they are not locked: anyone who can use your account on this computer can read them.
 - You can change your mind at any time with **Keep conversations** in **Settings**. Switching it off deletes nothing: **Delete all conversations**, in the same place, does.
 - **Export report** creates a text file about your computer and settings to send when something goes wrong; it says how many conversations are kept, never their titles or their text
@@ -105,7 +107,7 @@ Nothing you type is sent to the internet.
 - **It does not vouch for the models.** They come from Hugging Face and are made by other people. "Uncensored" and quality claims are their authors' claims.
 - **It does not run several models at once**, and it is not a server for other devices or other people: only this computer can use it.
 - **It does not create images, sound or video.** Models can read pictures and you can dictate by voice, but the answers are text.
-- **It does not update itself.** To get a new version, download the folder again. The model catalogue is the one shipped with your copy.
+- **It does not update itself.** To get a new version of Zenzlai, download the folder again. Only the engine can be updated from inside the app. The model catalogue is the one shipped with your copy.
 - **It does not work on Linux or on Intel Macs.**
 - **It does not give exact scores or speeds in advance.** The "Fast" and "slower" verdicts are estimates from your memory size; the quality scores are rough and can vary from one run to the next.
 

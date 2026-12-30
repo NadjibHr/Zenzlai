@@ -79,12 +79,13 @@ def _before(s: dict) -> dict | None:
 
 
 def payload(s: dict, cat: dict) -> dict:
-    c, back = _saved(s), _before(s)
+    c, back, job = _saved(s), _before(s), download.engine_job() or {}
     offer = newest(s, cat) if paths.engine_binary(s) else None
     if offer and back and offer["tag"] == back["tag"]:
         offer = None
     return {"tag": _now(s).get("tag"), "back": back["tag"] if back else None, "check": c.get("on") is not False,
             "at": c.get("at") if isinstance(c.get("at"), (int, float)) else None, "checking": _ASKING.locked(), "failed": _WAIT["failed"],
+            "job": job["state"] if job.get("state") in ("running", "paused") else None, "error": job.get("error") if job.get("state") == "error" else None,
             "offer": {**offer, "quiet": c.get("not_now") == offer["tag"]} if offer else None}
 
 

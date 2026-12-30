@@ -81,7 +81,7 @@
 .compact-mark .text { margin-top: .5rem; padding: .75rem 1rem; border-radius: 12px; background: var(--raise); color: var(--ink); }
 
 /* ---------- writing box ---------- */
-.composer .col { display: grid; gap: .375rem; }
+.composer .col { display: grid; grid-template-columns: minmax(0, 1fr); gap: .375rem; }
 .writer { border: 1px solid var(--edge); border-radius: 18px; background: var(--raise); transition: border-color .15s var(--ease); }
 .writer:focus-within { border-color: var(--ink2); }
 .lines { display: block; width: calc(100% - 2rem); height: 2.25rem; margin: .25rem 1rem 0; }

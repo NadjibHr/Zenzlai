@@ -50,6 +50,12 @@
   function scrollDown(force) { if (force) follow = true; if (!follow) return; const t = $("thread"); t.scrollTo({ top: t.scrollHeight, behavior: "instant" }); }
   const slim = matchMedia("(max-width: 780px)");
   const models = () => (LA.state ? LA.state.installed : []);
+  const blind = (id) => {
+    const m = LA.model(id) || {}, name = LA.name(id);
+    return m.pictures === "engine" ? `${name} reads pictures only with a newer engine. Update the engine in Settings.`
+      : m.pictures === "add" ? `${name} needs its picture part for this. Add it on the Models page.`
+        : `${name} cannot read pictures. Choose a model that reads pictures, or switch to Auto.`;
+  };
   const vision = (id) => { const m = LA.model(id); return !!(m && (m.vision || (m.roles || []).includes("vision"))); };
   const voiceOn = () => { const v = LA.state && LA.state.voice; return !!(v && v.installed && v.enabled); };
 
@@ -499,14 +505,18 @@
     put(x, h("div", { class: "compact-mark" }, h("p", { text: "Conversation compacted. Earlier messages above are summarised for the model." }),
       h("details", null, h("summary", { text: "Show the summary" }), body)));
   }
-  async function ensureModel(id) {
-    if (LA.state.running === id) return;
+  /* A big picture part slows a model down, so it is loaded only while the conversation has a picture. */
+  const pictured = (list) => list.some((m) => Array.isArray(m.content) && m.content.some((p) => p.type === "image_url"));
+  async function ensureModel(id, pic) {
+    const st = LA.state, big = !!(LA.model(id) || {}).on_demand, eyes = big && !!pic;
+    if (st.running === id && !st.running_old_engine && (!big || !!st.with_pictures === eyes)) return;
     const name = LA.name(id);
-    const n = notice(`Loading ${name}. Large models can take a minute or more the first time; any other model is unloaded first.`, false, true);
+    const n = notice(eyes ? `Loading ${name} with its picture part. It answers more slowly while there is a picture in the conversation.`
+      : `Loading ${name}. Large models can take a minute or more the first time; any other model is unloaded first.`, false, true);
     LA.rail.docking = id; LA.rail.locked = true; LA.rail.dockStart = Date.now(); LA.paintRail(); paintLines();
     const tick = setInterval(LA.paintRail, 1000);                  // the seconds in the side bar; timers still run in a hidden tab
     try {
-      await LA.api("/api/load", { model_id: id });
+      await LA.api("/api/load", eyes ? { model_id: id, pictures: true } : { model_id: id });
     } catch (e) {
       const err = new Error(e.message); err.status = e.status; err.details = e.data && [e.data.detail].concat(e.data.log_tail || []).filter(Boolean); throw err;
     } finally {
@@ -532,6 +542,7 @@
     setSend(true);
     let ai = null, details = null, back = false, note = ""; const acc = { out: "" }, env = S.env || null;
     try {
+      if (image && S.mode !== "auto" && (LA.model(S.mode) || {}).pictures) throw new Error(blind(S.mode));
       let id = S.mode !== "auto" ? S.mode : LA.model(S.convKey) ? S.convKey : null;      // it may have been removed since
       if (!id || (image && !vision(id))) {
         if (S.mode !== "auto" && !image) id = S.mode;
@@ -543,10 +554,10 @@
           if (old) note = r.note; else if (r.note) addNote(r.note);
         }
       }
-      if (image && !vision(id)) throw new Error(`${LA.name(id)} cannot read pictures. Choose a model that reads pictures, or switch to Auto.`);
+      if (image && !vision(id)) throw new Error(blind(id));
       checkFit(id, files);
       S.convKey = id; LA.paintRail(); applyThinking(); paintInfo();
-      await ensureModel(id);
+      await ensureModel(id, image || pictured(old ? S.history.slice(0, old.at) : S.history));
       stopped();
       if (old) {
         const saved = takeBack(old);
@@ -803,7 +814,7 @@
     const sink = h("div", null, h("div", { class: "text" }), h("div", { class: "stamp" }));   // stream() writes here; only the summary is shown
     let fail = null;
     try {
-      await ensureModel(id);
+      await ensureModel(id, LA.state.with_pictures);
       stopped();
       // file actions go as they are: the server turns them into plain text for a request without tools
       const ask = old.map((m) => Object.assign({}, m, { content: flat(m.content) })).concat({ role: "user", content: COMPACT_ASK });
@@ -992,7 +1003,7 @@
     async use(id) {
       S.mode = id; location.hash = "#/chat"; LA.route();
       LA.closePops();
-      if (S.busy || LA.state.loading || LA.state.running === id) return;
+      if (S.busy || LA.state.loading || (LA.state.running === id && !LA.state.running_old_engine)) return;
       S.busy = true; setSend(false); updateSend(); $("input").focus(); hint(`Loading ${LA.name(id)}. You can already write.`);
       let fail = "";
       try { await ensureModel(id); } catch (e) { fail = e.message; }

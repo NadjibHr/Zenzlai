@@ -719,6 +719,12 @@ def engine_open() -> bool:
         return any(j["kind"] == "engine" and j["state"] in ("running", "paused") for j in _JOBS.values())
 
 
+def engine_job() -> dict | None:
+    """The last download of an engine."""
+    with _LOCK:
+        return next((_public(_JOBS[j]) for j in reversed(_ORDER) if _JOBS[j]["kind"] == "engine"), None)
+
+
 def engine_folder(rel) -> Path | None:
     """engine/<name> as a full path. None for anything else: settings.json can be edited, and old engines are deleted."""
     if not isinstance(rel, str) or not re.fullmatch(r"engine/[A-Za-z0-9]+(-[A-Za-z0-9]+)?", rel):

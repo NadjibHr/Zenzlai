@@ -52,7 +52,7 @@
       h("div", { class: "talk-say", tabindex: "0", role: "group", "aria-labelledby": "talkAsk" },
         h("h2", { id: "talkAsk", text: "Keep your conversations?" }),
         h("p", { text: "Zenzlai can keep them on this computer, so that you can open them again. It would write your questions, the answers, the thoughts of the model, pictures and the text of attached files." }),
-        h("p", { text: `They would be in ${folder()}. Anyone who can use ${account()} can read them. Nothing leaves this computer.` }),
+        h("p", { text: `They would be in ${folder()}. Anyone who can use ${account()} can read them. They never leave this computer.` }),
         h("p", { text: "Until you choose, nothing is kept. You can change it at any time in Settings." })),
       h("div", { class: "env-actions" }, answer("Keep them", true), answer("Don't keep", false)));
   }

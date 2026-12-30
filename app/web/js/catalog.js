@@ -142,7 +142,7 @@
   /* ---------- job rows (downloads) ---------- */
   const STALL_AFTER_S = 10;   // no data for this long: say so instead of showing a frozen bar
   function jobLabel(j, models) {
-    if (j.kind === "engine") return ["AI engine", j.target || ""];
+    if (j.kind === "engine") return ["AI engine", String(j.target || "").split("/").pop()];
     if (j.kind === "voice") return ["Voice input", "speech model"];
     const [mid, vid] = String(j.target || "").split("/");
     const m = models && models.find((x) => x.id === mid);

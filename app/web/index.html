@@ -44,7 +44,7 @@
   <header class="wz-top">
     <div class="brand"><svg class="wordmark" viewBox="0 0 177 34" role="img" aria-label="Zenzlai"><use href="#i-mark"/></svg><span>Setup</span></div>
     <ol class="stepper" id="stepper" aria-label="Setup steps"></ol>
-    <p class="wz-offline">Nothing leaves this computer, except the downloads you choose.</p>
+    <p class="wz-offline">Your conversations never leave this computer.</p>
   </header>
   <div class="wz-scroll" id="wzScroll">
     <div class="wz-col" id="wzBody" tabindex="-1" aria-live="polite"></div>
@@ -64,6 +64,7 @@
   <button class="side-item" id="talksBtn" type="button" aria-controls="talks" aria-expanded="false" hidden><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg><span>Conversations</span></button>
   <section class="talks" id="talks" aria-label="Conversations" hidden></section>
   <div class="side-end">
+    <section class="engine-card" id="engineCard" aria-label="Engine update" aria-live="polite" hidden></section>
     <p class="side-busy" id="stripBusy" role="status"></p>
     <a class="side-dl" id="stripDl" href="#/models" title="Show the downloads" hidden><span><b id="stripDlN"></b><span id="stripDlPct"></span></span><span class="track"><i id="stripDlBar"></i></span></a>
     <button class="side-item" id="settingsBtn" type="button" popovertarget="popSettings"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg><span>Settings</span></button>
@@ -168,7 +169,7 @@
             <button class="icon-btn send" id="send" type="button" aria-label="Send" title="Send" disabled><svg class="ic" id="sendIcon" aria-hidden="true"><use href="#i-up"/></svg></button>
           </div>
         </div>
-        <div class="say"><p class="hint" id="hint" role="status"></p><p class="calm">Nothing leaves this computer</p><span class="mem-say" id="memSay"></span></div>
+        <div class="say"><p class="hint" id="hint" role="status"></p><p class="calm">Your words stay on this computer</p><span class="mem-say" id="memSay"></span></div>
         <p class="keep-say" id="keepSay" role="status"></p>
         <input type="file" id="file" accept="image/png,image/jpeg" hidden>
       </div>
@@ -219,6 +220,13 @@
   <label class="switch"><input type="checkbox" id="keepSwitch" aria-describedby="keepHint"> <span>Keep conversations</span></label>
   <p class="set-note" id="keepHint"></p>
   <div class="set-note keep-all" id="keepAll" hidden></div>
+  <div id="engineBox" hidden>
+    <p class="set-name">Engine</p>
+    <p class="set-note" id="engineHint" role="status"></p>
+    <div class="env-actions" id="engineActs"></div>
+    <label class="switch"><input type="checkbox" id="engineSwitch" aria-describedby="engineAsk"> <span>Look for newer versions</span></label>
+    <p class="set-note" id="engineAsk">Once a day Zenzlai asks GitHub for the newest version. Nothing about your models or conversations is sent.</p>
+  </div>
   <div class="pop-end"><p>Made by Zenzlawi</p></div>
 </div><!-- /pop -->
 
@@ -237,6 +245,7 @@
 <script src="js/code.js"></script>
 <script src="js/history.js"></script>
 <script src="js/chat.js"></script>
+<script src="js/engine.js"></script>
 <script src="js/models.js"></script>
 <script src="js/main.js"></script>
 </body>

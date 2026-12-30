@@ -85,6 +85,10 @@ def pick_model(text, has_image, uncensored, installed):
                 note = f"No installed model is made for {ROLE_WORDS[role]}, so a {ROLE_WORDS[r]} model was picked."
             return best["model_id"], role, note
     if role == "vision":
+        for missing, when in (("add", "its picture part is added on the Models page"), ("engine", "the engine is updated in Settings")):
+            m = next((m for m in pool if m.get("pictures") == missing), None)
+            if m:
+                return None, role, f"{m['name']} can read pictures once {when}."
         return None, role, "None of the installed models can read pictures. Add one from the Models page, or remove the picture."
     if hidden and not pool:
         return None, role, "Only uncensored models are installed. Switch uncensored picking on, or choose a model yourself."
