@@ -70,7 +70,7 @@
   /* ---------- choosing the model ---------- */
   function buildRail() {
     const list = models();
-    const sig = list.map((m) => [m.model_id, m.name, m.tuned, Math.round(m.gen_tps || 0), m.intelligence, m.roles].join(":")).join("|");
+    const sig = list.map((m) => [m.model_id, m.name, m.tuned, Math.round(m.gen_tps || 0), m.intelligence, m.roles, LA.scoreText(m.quality)].join(":")).join("|");
     if (sig === S.sig) return;
     S.sig = sig;
     if (S.mode !== "auto" && !list.some((m) => m.model_id === S.mode)) S.mode = "auto";
@@ -81,7 +81,7 @@
     box.append(row("auto", null, "Auto", "Picks a model from your first prompt"));
     list.forEach((m) => {
       const words = [LA.roleWords(m), m.uncensored ? "uncensored" : ""].filter(Boolean).join(" · ");
-      const use = m.gen_tps ? [words ? words + " · " : "", h("span", { class: "num", text: String(Math.round(m.gen_tps)) }), " tokens/s"] : words;
+      const scores = LA.scoreText(m.quality), use = [words, m.gen_tps ? [words ? " · " : "", h("span", { class: "num", text: String(Math.round(m.gen_tps)) }), " tokens/s"] : "", scores ? (words || m.gen_tps ? " · " : "") + scores : ""];
       const badge = m.tuned ? null : h("span", { class: "badge notopt mini", tabindex: "0", title: "Not optimised for this computer yet. Open Models to optimise it.", text: "Not optimised" });
       box.append(row(m.model_id, m, m.name, use, badge));
     });
@@ -774,6 +774,18 @@
 
   LA.chat = {
     paintVoice: applyVoice,
+    /* From the list of models: chat with this one. It is loaded right away; what is written meanwhile waits in the box. */
+    async use(id) {
+      S.mode = id; location.hash = "#/chat"; LA.route();
+      LA.closePops();
+      if (S.busy || LA.state.loading || LA.state.running === id) return;
+      S.busy = true; setSend(true); hint(`Loading ${LA.name(id)}. You can already write.`);
+      let fail = "";
+      try { await ensureModel(id); } catch (e) { fail = e.message; }
+      S.busy = false; setSend(false); updateSend(); LA.paintRail(); hint("");
+      if (fail) LA.toast(fail, true);
+      $("input").focus();
+    },
     show() { S.sig = ""; this.onState(); loadEnvs(); setTimeout(() => $("input").focus(), 50); },
     onState() {
       if (!LA.state) return;

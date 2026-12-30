@@ -3,14 +3,14 @@
   "use strict";
   const LA = window.LA, h = LA.h, F = LA.fmt;
   const M = (LA.models = { catalog: null, ids: [], tuneId: null, sig: "", catSig: "", built: false, keep: { q: "", on: new Set(), at: {} },
-    quizId: null, quizAsk: null, quizPick: {}, quizStrict: {}, seenDone: new Set(), promptSig: "", promptErr: {}, promptBusy: null });
+    quizId: null, quizAsk: null, sizeAsk: null, sizeAt: "", size: null, opened: false, quizPick: {}, quizStrict: {}, seenDone: new Set(), promptSig: "", promptErr: {}, promptBusy: null });
   const root = () => LA.$("modelsBody");
   const ROUGH = "Scores are rough: a short test like this can vary from one run to the next. Use it to tell good, average and weak apart, not to rank models precisely.";
   const CODE_TEXT = "The code test runs small programs written by the model on this computer, for up to 5 seconds each.";
   const STRICT_OFF = "Strict protection is off: the model's programs run freely for up to 5 seconds. A badly behaved model could read, change or delete files on this computer. Turn it on to check each program first and block files, the network and other programs. Some good answers are then refused, which can lower the score.";
   const STRICT_ON = "Strict protection is on: each program is checked before it runs and is blocked from files, the network and other programs. This protection is strong but not perfect. Some good answers are refused, which can lower the score.";
   const TESTS = ["reasoning", "code", "pictures"];
-  const TEST_NAME = { reasoning: "Reasoning", code: "Code", pictures: "Pictures" };
+  const TEST_NAME = LA.TEST_NAME;
   const TEST_HINT = { reasoning: "short questions on arithmetic, units, electronics and logic", code: "small Python functions, checked by running them", pictures: "questions about simple pictures" };
 
   /* a word for each score, from the ratio: under 40 % weak, 40 to 75 % average, above 75 % good */
@@ -74,6 +74,7 @@
     b.append(h("section", { id: "mvCustom", "aria-label": "Add a model from Hugging Face" }));
     b.append(h("section", { id: "mvComputer" }));
     b.append(h("footer", { class: "made", text: "Made by Zenzlawi" }));
+    document.querySelector(".models-view").addEventListener("scroll", LA.closePops);      // an open menu does not move with its row
     buildCustom();
     LA.models.renderComputer();
   }
@@ -452,23 +453,40 @@
       h("p", { text: `The model is loaded and answers a few short questions with known answers. This takes from a few minutes to about half an hour on a slow computer. You can stop it at any time.` }),
       h("div", { class: "qopts" }, boxes), codeBlock,
       h("div", { class: "row-actions" }, start, h("button", { class: "btn small", type: "button", onclick: () => { M.quizAsk = null; M.sig = ""; renderInstalled(); } }, "Cancel")));
-    setTimeout(() => { const f = box.querySelector("input"); if (f && !box.contains(document.activeElement)) f.focus(); }, 0);
+    if (M.opened) setTimeout(() => { const f = box.querySelector("input"); if (f && !box.contains(document.activeElement)) f.focus(); }, 0);
+    M.opened = false;                                                // built again later, it must not take the keyboard
     return box;
+  }
+
+  function sizeChooser(m, known) {
+    const opened = M.opened; M.opened = false;
+    const close = () => { M.sizeAsk = null; M.sig = ""; renderInstalled(); const b = LA.$("mvInstalled").querySelector(`[data-k="more-${m.model_id}"]`); if (b) b.focus(); };
+    const shut = h("button", { class: "btn small quiet", type: "button", onclick: close }, "Close");
+    if (!known || known.variants.length < 2) {
+      if (opened) setTimeout(() => shut.focus(), 0);
+      return h("div", { class: "size-ask" }, h("p", { text: !M.catalog ? "Checking which sizes fit this computer…" : `${m.name} has no other size.` }), shut);
+    }
+    const p = (M.size = LA.Catalog.picker(M.catalog, known, { word: "Change", at: M.sizeAt, onPick: (v) => { M.sizeAt = v; }, onGet: async (sel) => { await get(sel); close(); } }));
+    p.id = m.model_id;
+    if (opened) setTimeout(() => p.select.focus(), 0);
+    return h("div", { class: "size-ask", role: "group", "aria-label": "Another size of " + m.name },
+      h("p", { text: "Choose another size of this model. It takes the place of the one you have once it is downloaded." }), p.select, p.fit, h("div", { class: "row-actions" }, p.button, shut), p.ask);
   }
 
   async function remove(m, button) {
     button.disabled = true;
-    LA.undoFocus = m.model_id;
+    LA.undoFocus = m.model_id;                                      // the button is in a menu that has closed
     try { await LA.api("/api/models/remove", { model_id: m.model_id }); M.catalog = null; M.catSig = ""; await LA.refresh(); loadCatalog(); }
-    catch (e) { LA.undoFocus = null; LA.toast(e.message, true); button.disabled = false; button.focus(); }
+    catch (e) { LA.undoFocus = null; LA.toast(e.message, true); button.disabled = false; }
   }
 
   function renderInstalled() {
     const el = LA.$("mvInstalled"); if (!el) return;
     const st = LA.state, busy = st.busy;
-    const sig = JSON.stringify([st.installed, st.running, busy, M.quizAsk, !!M.catalog]);
+    const sig = JSON.stringify([st.installed, st.running, busy, M.quizAsk, M.sizeAsk, !!M.catalog]);
     if (sig === M.sig) return;
-    M.sig = sig;
+    M.sig = sig; M.size = null;
+    const had = el.contains(document.activeElement) && document.activeElement.dataset.k;
     LA.clear(el).append(h("div", { class: "sec-title", text: "On this computer · " + st.installed.length }));
     if (!st.installed.length) el.append(h("div", { class: "empty-state" }, h("p", { text: "No models are installed." })));
     const speeds = st.installed.filter((m) => m.tuned && m.gen_tps).map((m) => m.gen_tps), fastest = Math.max(...speeds);
@@ -478,20 +496,24 @@
       const info = variantInfo(m);
       const speed = !m.tuned || !m.gen_tps ? ["Not measured yet"] : [`${Math.round(m.gen_tps)} tokens/s · ${F.speedWord(m.gen_tps)}`,
         speeds.length > 1 ? h("span", { class: "spd", title: "Compared with your fastest model" }, h("i", { style: { width: Math.round(m.gen_tps / fastest * 100) + "%" } })) : null];
+      const wait = busy === "tuning" || busy === "testing", known = M.catalog && M.catalog.models.find((x) => x.id === m.model_id);
+      const item = (text, off, onclick, title) => h("button", { class: "opt act", type: "button", disabled: off, title: off ? "Wait for the current work to finish." : title, onclick }, text);
+      const more = h("button", { class: "icon-btn", type: "button", popovertarget: "more-" + m.model_id, "data-k": "more-" + m.model_id, "aria-label": "More for " + m.name, title: "More" }, LA.icon("more"));
+      const menu = h("div", { popover: true, role: "dialog", id: "more-" + m.model_id, class: "pop small", "aria-label": "More for " + m.name },
+        item(m.tuned ? "Optimise again" : "Optimise", !!busy, async () => { try { const r = await LA.api("/api/tune", { model_ids: [m.model_id] }); M.tuneId = r.job_id; answer(m.model_id); LA.kick(); } catch (e) { LA.toast(e.message, true); } }, "Test this model again on this computer"),
+        item("Test quality", !!busy, () => { M.quizAsk = M.quizAsk === m.model_id ? null : m.model_id; M.sizeAsk = null; M.quizPick[m.model_id] = new Set(((m.quiz_tests || {}).default) || ["reasoning"]); M.quizStrict[m.model_id] = false; M.opened = true; M.sig = ""; renderInstalled(); }, "Ask this model a few questions with known answers and count the right ones"),
+        item("Change size", wait, () => { M.sizeAsk = M.sizeAsk === m.model_id ? null : m.model_id; M.sizeAt = ""; M.quizAsk = null; M.opened = true; M.sig = ""; renderInstalled(); }, "Download a larger or smaller version of this model in its place"),
+        h("div", { class: "pop-end" }, item("Remove" + (info.bytes ? `, frees ${F.gb(info.bytes)}` : ""), wait, (e) => remove(m, e.currentTarget || e.target), "It can come back for 30 seconds")));
+      LA.bindPop(menu, more);
       const actions = h("div", { class: "ic-actions" },
-        h("button", { class: "btn small", type: "button", disabled: !!busy, title: busy ? "Wait for the current work to finish." : "Test this model again on this computer",
-          onclick: async () => { try { const r = await LA.api("/api/tune", { model_ids: [m.model_id] }); M.tuneId = r.job_id; answer(m.model_id); LA.kick(); } catch (e) { LA.toast(e.message, true); } } }, m.tuned ? "Optimise again" : "Optimise"),
-        h("button", { class: "btn small", type: "button", disabled: !!busy, "aria-expanded": String(M.quizAsk === m.model_id),
-          title: busy ? "Wait for the current work to finish." : "Ask this model a few questions with known answers and count the right ones",
-          onclick: () => { M.quizAsk = M.quizAsk === m.model_id ? null : m.model_id; M.quizPick[m.model_id] = new Set(((m.quiz_tests || {}).default) || ["reasoning"]); M.quizStrict[m.model_id] = false; M.sig = ""; renderInstalled(); } }, "Test quality"),
-        h("button", { class: "btn small danger quiet", type: "button", disabled: busy === "tuning" || busy === "testing", onclick: (e) => remove(m, e.currentTarget || e.target) }, "Remove"));
+        h("button", { class: "btn small", type: "button", disabled: wait, title: wait ? "Wait for the current work to finish." : "Load this model and go to the chat", "aria-label": "Chat with " + m.name, onclick: () => LA.chat.use(m.model_id) }, "Chat"), more, menu);
       const row = h("li", { class: "own" }, LA.sign(m, 40),
         h("div", { class: "own-name" },
           h("div", { class: "ic-name" }, h("h3", { class: "mname", text: m.name }),
             st.running === m.model_id ? h("span", { class: "loaded", text: "Loaded" }) : null,
             m.uncensored ? h("span", { class: "badge unc", text: "Uncensored" }) : null,
             m.custom ? h("span", { class: "badge custom", text: "Custom" }) : null,
-            m.tuned ? null : h("span", { class: "badge notopt", tabindex: "0", title: "Not optimised yet: this model runs with safe default settings. Press Optimise to tune it for this computer.", text: "Not optimised" })),
+            m.tuned ? null : h("span", { class: "badge notopt", tabindex: "0", title: "Not optimised yet: this model runs with safe default settings. Open its menu and press Optimise to tune it for this computer.", text: "Not optimised" })),
           h("p", { class: "own-use", text: LA.roleWords(m) }),
           m.ram_note ? h("p", { class: "ram-note", text: m.ram_note }) : null,
           info.quant ? h("span", { class: "v-line", text: info.quant + (info.bytes ? " · " + F.gb(info.bytes) : "") }) : null,
@@ -503,6 +525,7 @@
       list.append(row);
       const sub = (node) => row.append(h("div", { class: "own-more" }, node));
       if (M.quizAsk === m.model_id) sub(quizChooser(m, busy));
+      if (M.sizeAsk === m.model_id) sub(sizeChooser(m, known));
     });
     if (st.installed.length) el.append(h("div", { class: "mine" }, list));
     const untuned = st.installed.filter((m) => !m.tuned);
@@ -511,6 +534,8 @@
       onclick: async () => { try { const r = await LA.api("/api/tune", { model_ids: [] }); M.tuneId = r.job_id; LA.kick(); } catch (e) { LA.toast(e.message, true); } } }, `Optimise ${untuned.length} model${untuned.length > 1 ? "s" : ""} not yet optimised`));
     if (st.installed.some((m) => m.quality)) after.append(h("p", { class: "q-note", text: ROUGH }));
     if (after.childNodes.length) el.append(after);
+    const again = had && el.querySelector(`[data-k="${had}"]`);
+    if (again) again.focus();
   }
 
   const haveSig = () => LA.state.installed.map((m) => m.model_id + ":" + m.variant_id).join("|") + "|" + LA.state.voice.installed;
@@ -555,6 +580,10 @@
     if (!M.built || !LA.state) return;
     watchDownloads(); renderDownloads(); renderProgress(); renderPrompts(); renderInstalled(); LA.models.renderComputer();
     if (M.cat) M.cat.update();
+    if (M.size) {
+      const job = downloads().find((j) => j.kind === "model" && ["running", "paused"].includes(j.state) && String(j.target).split("/")[0] === M.size.id) || null, look = job ? job.state : "";
+      if (M.size.look !== look) { M.size.look = look; M.size.paint(job); }
+    }
     if (M.catalog && M.catSig && haveSig() !== M.catSig && !LA.state.busy && !(M.cat && M.cat.asking())) loadCatalog(true);     // an open question is answered first
   };
 })();

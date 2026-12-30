@@ -95,6 +95,8 @@
 .spd { display: block; max-width: 9rem; height: 5px; margin-top: .375rem; border-radius: 5px; background: var(--line); overflow: hidden; }
 .spd > i { display: block; height: 100%; border-radius: 5px; background: var(--ink); }
 .own-more { grid-column: 1 / -1; padding: 1rem; border-radius: 12px; background: var(--raise); }
+.size-ask { display: grid; gap: .75rem; justify-items: start; }
+.size-ask .hf-select { max-width: 24rem; }
 .own-more .confirm { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; font-size: .875rem; }
 .own-more:has(.confirm) { border: 1px solid var(--bad); background: var(--bad-tint); }
 @container mine (min-width: 60rem) {

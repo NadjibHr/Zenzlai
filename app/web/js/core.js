@@ -68,6 +68,8 @@
     if (m.vision && !parts.includes("pictures")) parts.push("pictures");
     return parts.join(", ");
   };
+  LA.TEST_NAME = { reasoning: "Reasoning", code: "Code", pictures: "Pictures" };
+  LA.scoreText = (q) => Object.keys(LA.TEST_NAME).filter((t) => q && q[t]).map((t) => `${LA.TEST_NAME[t]} ${q[t].score}/${q[t].total}`).join(", ");
   LA.osName = (hw) => {
     const os = hw.os === "macos" ? "Mac" : hw.os === "windows" ? "Windows" : (hw.os || "Unknown system");
     return os;
@@ -161,8 +163,7 @@
   }
 
   /* ---------- pop-ups: above or below their button, whichever has more room ---------- */
-  document.querySelectorAll("[popover]").forEach((p) => {
-    const from = document.querySelector(`[popovertarget="${p.id}"]`);
+  LA.bindPop = (p, from) => {
     const chosen = () => { p.hidePopover(); if (p.dataset.then) $(p.dataset.then).focus(); };
     from.setAttribute("aria-expanded", "false");
     p.addEventListener("beforetoggle", (e) => {
@@ -181,8 +182,10 @@
     // a click on a choice closes the pop-up, once the click has done its work; arrow keys only move the choice, Enter closes
     p.addEventListener("click", (e) => { if (e.target.closest("a, button") || (p.dataset.then && e.detail && e.target.closest("[role=radiogroup] label"))) setTimeout(chosen); });
     p.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.type === "radio") { e.preventDefault(); chosen(); } });
-    addEventListener("resize", () => { if (p.matches(":popover-open")) p.hidePopover(); });
-  });
+  };
+  document.querySelectorAll("[popover]").forEach((p) => LA.bindPop(p, document.querySelector(`[popovertarget="${p.id}"]`)));
+  LA.closePops = () => document.querySelectorAll("[popover]").forEach((p) => { if (p.matches(":popover-open")) p.hidePopover(); });
+  addEventListener("resize", LA.closePops);
 
   /* ---------- the loaded model in the side bar ---------- */
   LA.docking = () => LA.rail.docking || (LA.state && LA.state.loading) || null;   // this page loads it, or it was already loading when the page opened

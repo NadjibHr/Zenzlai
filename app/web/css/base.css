@@ -105,6 +105,9 @@ h1, h2 { font-family: var(--display); font-weight: 600; text-wrap: balance; }
 .opt:hover, .opt:has(input:checked) { background: var(--raise); }
 .opt:disabled { cursor: not-allowed; color: var(--ink2); background: none; }
 .opt:has(input:disabled) { cursor: not-allowed; color: var(--ink2); }
+.opt.act { min-height: 2.25rem; }
+.opt.act:not(:disabled) { color: var(--ink); }
+.pop-end > .opt.act { margin: -.375rem -.625rem -.5rem; width: calc(100% + 1.25rem); }
 .opt > span { flex: 1; min-width: 0; }
 .opt b { display: block; font-weight: 600; }
 .opt small { display: block; font-size: .8125rem; line-height: 1.4; color: var(--ink2); }

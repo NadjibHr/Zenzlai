@@ -61,6 +61,7 @@ Nothing you type is sent to the internet.
 - Attach a picture (schematic, screenshot, photo) with the **+** button, for models that read images
 - A **Details** panel on the right shows how full the model's memory (its context) is, the speed and size of the last answer, and the model's settings; it stays closed until you open it
 - **Compact**, in the **Details** panel, frees the model's memory in a long conversation: the model writes a summary of the conversation so far and continues from it and your last exchange. The summary is written by the model, so some details can be lost; you can open it to check.
+- The list of models shows how each one scored in the quality test. **Chat** next to a model on the Models page loads it and brings you here
 - One model is loaded at a time; closing the window stops it and frees the memory
 
 **Keeps your projects apart with environments**
