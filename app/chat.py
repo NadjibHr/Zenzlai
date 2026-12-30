@@ -56,11 +56,12 @@ def _has_role(m, role):
 
 
 def _rank(m, role):
-    """Lower sorts first: a model made for this role, already tuned, then the faster one."""
+    """Lower sorts first: a model made for this role, already tuned, then the faster one. For a picture the smartest comes first."""
     roles = m.get("roles") or []
     primary = 0 if roles[:1] == [role] else 1
     tuned = 0 if m.get("tuned") else 1
-    return (primary, tuned, -(m.get("gen_tps") or 0.0), m.get("model_id") or "")
+    smart = -(m.get("intelligence") or 0) if role == "vision" else 0
+    return (smart, primary, tuned, -(m.get("gen_tps") or 0.0), m.get("model_id") or "")
 
 
 def pick_model(text, has_image, uncensored, installed):

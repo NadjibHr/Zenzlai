@@ -55,7 +55,7 @@ Your questions, conversations and files are never sent to the internet.
 
 **Lets you chat**
 
-- Picks the right model for each new conversation from your first message (code, reasoning, chat, pictures), or you choose one yourself
+- Picks the right model for each new conversation from your first message (code, reasoning, chat, pictures), or you choose one yourself. A picture goes to the smartest model that can read it, even if a smaller one is faster
 - Voice input: speak your prompt in French or English; you switch it on or off in **Settings**
 - Dark and light: Zenzlai follows your computer, or you choose one in **Settings**
 - The moving lines above the text box show what the model is doing: loading, reading, thinking or writing. More lines mean a smarter model, and the colour shows what it does best.

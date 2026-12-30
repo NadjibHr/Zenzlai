@@ -1011,16 +1011,23 @@ class Handler(BaseHTTPRequestHandler):
         port = self.server.server_port
         return {f"http://127.0.0.1:{port}", f"http://localhost:{port}"}
 
+    def _refuse(self, text):
+        """What was sent is read first: closing before that can cut the connection before the answer arrives."""
+        raw = (self.headers.get("Content-Length") or "").strip()
+        left = min(int(raw), MAX_BODY) if raw.isascii() and raw.isdigit() else 0
+        while left > 0 and (got := self.rfile.read(min(left, 65536))):
+            left -= len(got)
+        self.send_json({"error": text}, 403)
+        return False
+
     def _guard(self):
         """Refuse requests that did not come from our own page (DNS rebinding, other websites)."""
         host = (self.headers.get("Host") or "").lower()
         if host not in {o[7:] for o in self._origins()}:
-            self.send_json({"error": "This address is not allowed."}, 403)
-            return False
+            return self._refuse("This address is not allowed.")
         origin = self.headers.get("Origin")
         if self.command != "GET" and origin and origin.lower() not in self._origins():
-            self.send_json({"error": "This request did not come from the local page."}, 403)
-            return False
+            return self._refuse("This request did not come from the local page.")
         return True
 
     def send_bytes(self, data, ctype, code=200, extra=None):
