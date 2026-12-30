@@ -63,11 +63,12 @@ DATA_FOLDERS = ("engine", "models", "voice", "logs", "conversations")
 KNOWN_NAMES = {name.lower() for name, _ in DATA_FILES} | set(DATA_FOLDERS)
 
 # What download.py and runner.py create (read from their code; keep in step with them):
-#   engine/<backend>/, engine/<backend>.unpack/ (unpacking), engine/_downloads/ (archives)
+#   engine/<backend>/, engine/<backend>-<version>/, the same with .unpack (unpacking), engine/_downloads/ (archives)
 #   logs/engine.log, logs/engine.pid, logs/engine.tmp (the pid file being written)
 #   conversations/<id>.json, its pictures, damaged copies and unfinished writes (conversations.py)
 ENGINE_BACKENDS = ("cuda", "vulkan", "cpu", "metal")
 ENGINE_EXTRA = ("_downloads",)
+ENGINE_VERSION = re.compile(r"(cuda|vulkan|cpu|metal)-b\d+(\.unpack)?")
 LOG_FILES = ("engine.log", "engine.pid", "engine.tmp")
 CONVERSATION_FILE = re.compile(r"[0-9a-f]{16}(?:\.json(?:\.damaged|\.[a-z0-9_]+\.tmp)?|-[0-9]+\.pic)")
 FOLDER_LABELS = {
@@ -401,6 +402,10 @@ def known_entries(data_root, package_dir):
     try:
         known["conversations"] = {n for n in os.listdir(str(root / "conversations")) if CONVERSATION_FILE.fullmatch(n)}
     except OSError:                                         # none were kept
+        pass
+    try:
+        known["engine"] |= {n for n in os.listdir(str(root / "engine")) if ENGINE_VERSION.fullmatch(n)}
+    except OSError:
         pass
     models = settings.get("models")
     if isinstance(models, dict):

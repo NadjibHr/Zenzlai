@@ -33,6 +33,7 @@ _abort = threading.Event()   # set by stop() so a start() that is still loading 
 _proc = None                 # subprocess.Popen of our engine
 _model_id = None             # model served by _proc once it answered /health
 _loading_id = None           # model being loaded right now
+_loaded = (None, False)      # what _proc was started with: the engine, and whether the picture part was with it
 _port = DEFAULT_PORT
 _log_path = None
 _flags_cache = {}            # engine command -> the options it knows
@@ -68,6 +69,22 @@ def _logs_dir():
 def _pid_file():
     d = _logs_dir()
     return d / "engine.pid" if d else None
+
+
+def engine_number(tag):
+    """b13548 -> 13548, and 0 for anything else."""
+    m = re.fullmatch(r"b(\d{1,9})", tag) if isinstance(tag, str) else None
+    return int(m[1]) if m else 0
+
+
+def _engine_id(settings):
+    e = settings.get("engine") or {}
+    return e.get("tag"), e.get("dir")
+
+
+def reads_pictures(entry, settings):
+    """An engine that is older than the picture part of a model ends when it gets it."""
+    return engine_number((settings.get("engine") or {}).get("tag")) >= engine_number(entry.get("mmproj_engine"))
 
 
 def engine_command(settings=None):
@@ -125,6 +142,32 @@ def supported_flags(timeout=60):
     if flags:
         _flags_cache[key] = flags
     return set(flags)
+
+
+def _known_options(args):
+    """Saved settings without the options that this engine does not have: one of them would stop the model from starting."""
+    known, keep, out = supported_flags(HELP_TIMEOUT_S), True, []
+    if not known:
+        return args
+    for a in args:
+        if re.match(r"-{1,2}[A-Za-z]", str(a)):
+            keep = str(a).split("=")[0] in known
+        if keep:
+            out.append(a)
+    return out
+
+
+def devices(cmd, timeout=60):
+    """The graphics cards this engine finds, by name. None when it does not start."""
+    kw = {"creationflags": 0x08000000} if IS_WINDOWS else {}     # CREATE_NO_WINDOW
+    try:
+        out = subprocess.run(cmd + ["--list-devices"], capture_output=True, text=True, errors="replace",
+                             timeout=timeout, stdin=subprocess.DEVNULL, **kw)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if out.returncode:
+        return None
+    return re.findall(r"^\s+([A-Za-z]+\d+): ", (out.stdout or "") + "\n" + (out.stderr or ""), re.M)
 
 
 def _cache_limit(args):
@@ -358,6 +401,19 @@ def running():
     return None
 
 
+def serves(model_id, pictures=False):
+    """The model is loaded the way it is needed now: by the engine in use, and with a big picture part only for pictures."""
+    if running() != model_id:
+        return False
+    s = _settings()
+    entry = (s.get("models") or {}).get(model_id) or {}
+    return _loaded[0] == _engine_id(s) and (not entry.get("mmproj_on_demand") or _loaded[1] == bool(pictures))
+
+
+def with_pictures():
+    return running() is not None and _loaded[1]
+
+
 def loading():
     """Id of the model being loaded right now, or None."""
     return _loading_id
@@ -417,13 +473,14 @@ def _result(ok, t0, error=None):
             "log": str(_log_path) if _log_path else "", "error": error}
 
 
-def start(model_id, extra_args=None, args_override=None, timeout=300, should_abort=None, retry=True):
+def start(model_id, extra_args=None, args_override=None, timeout=300, should_abort=None, retry=True, pictures=False):
     """Load `model_id` and wait until it answers. Never raises for a failed start.
 
     `should_abort` (optional, callable) is polled while loading; when it returns True the
     load is stopped (the tuner uses it so a cancel never waits for a full load). `retry`: start
-    once more after a crash while loading."""
-    global _proc, _model_id, _loading_id, _port, _log_path, _spawns
+    once more after a crash while loading. `pictures`: with the picture part, also when it is so big that it
+    is left out otherwise ("mmproj_on_demand")."""
+    global _proc, _model_id, _loading_id, _port, _log_path, _spawns, _loaded
     t0 = time.time()
     with _lock:
         _abort.clear()
@@ -445,14 +502,17 @@ def start(model_id, extra_args=None, args_override=None, timeout=300, should_abo
             if not model.get("file") or not weights.is_file():
                 return _result(False, t0, "The model file is missing. Download the model again.")
             args = ["-m", str(weights)]
-            if model.get("mmproj"):
+            able = reads_pictures(model, settings)
+            if pictures and model.get("mmproj") and not able:
+                return _result(False, t0, "Pictures need a newer engine with this model. Update the engine in Settings.")
+            if model.get("mmproj") and able and (pictures or not model.get("mmproj_on_demand")):
                 mm = Path(root) / model["mmproj"]
                 if not mm.is_file():
                     return _result(False, t0, "The image-reading part of this model is missing. "
                                               "Download the model again.")
                 args += ["--mmproj", str(mm)]
             args += ["--alias", model.get("alias") or model_id, "--host", "127.0.0.1", "--port", str(_port)]
-            args += list(args_override if args_override is not None else (model.get("args") or []))
+            args += list(args_override if args_override is not None else _known_options(model.get("args") or []))
             args += list(extra_args or [])
             alias = model.get("alias") or model_id
 
@@ -470,7 +530,7 @@ def start(model_id, extra_args=None, args_override=None, timeout=300, should_abo
                 proc = _spawn(cmd + args, tries)
                 if proc is None:
                     return _result(False, t0, "The AI engine could not be started on this computer.")
-                _proc = proc
+                _proc, _loaded = proc, (_engine_id(settings), bool(pictures))
                 _spawns += 1
                 _write_pid(proc, _resolve_exe(cmd[0]))
                 outcome = _wait_ready(proc, alias, t0, timeout, should_abort)

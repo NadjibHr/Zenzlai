@@ -42,6 +42,7 @@ import catalogue      # noqa: E402
 import custom         # noqa: E402
 import environments   # noqa: E402
 import conversations  # noqa: E402
+import engines        # noqa: E402
 
 CATALOG_PATH = APP_DIR / "catalog.json"          # tests and the demo may point this at a fixture
 DEFAULT_PORT = 8791
@@ -147,6 +148,16 @@ def memory_note(model, variant_id, h, measured):
         return None
 
 
+def picture_part(e, model, s):
+    """(what is missing before this model reads pictures, size of the download): "engine", "add" or None."""
+    listed = next((v for v in model.get("variants") or [] if v.get("id") == e.get("variant_id")), {}).get("mmproj") or {}
+    if not e.get("mmproj") and not listed:
+        return None, 0
+    if not runner.reads_pictures(e if e.get("mmproj") else {"mmproj_engine": listed.get("min_engine")}, s):
+        return "engine", 0
+    return (None, 0) if e.get("mmproj") else ("add", int(listed.get("size_bytes") or 0))
+
+
 def installed_models(s=None):
     s = settings() if s is None else s
     known = {}
@@ -160,9 +171,12 @@ def installed_models(s=None):
         q = e.get("quality")
         cm = known.get(mid) or {}
         thinks = bool(cm.get("thinking", True))
-        out.append({"model_id": mid, "name": cm.get("name") or mid, "roles": e.get("roles") or [],
+        missing, part_bytes = picture_part(e, cm, s)
+        out.append({"model_id": mid, "name": cm.get("name") or mid,
+                    "roles": [r for r in e.get("roles") or [] if r != "vision" or missing is None],
                     "custom": catalogue.is_custom(cm), "repo": ((cm.get("source") or {}).get("repo") if catalogue.is_custom(cm) else None),
-                    "uncensored": bool(e.get("uncensored")), "vision": bool(e.get("vision")),
+                    "uncensored": bool(e.get("uncensored")), "vision": bool(e.get("vision")) and missing is None,
+                    "pictures": missing, "pictures_bytes": part_bytes, "on_demand": bool(e.get("mmproj_on_demand")),
                     "thinking": thinks,
                     "thinking_caps": {c: thinking_fields(e, True, c)["thinking_budget_tokens"] for c in THINKING_CAPS} if thinks else None,
                     "tuned": bool(e.get("tuned")), "ctx": e.get("ctx"), "gen_tps": meas.get("gen_tps"), "intelligence": cm.get("intelligence"),
@@ -326,6 +340,12 @@ def refuse_while_busy(then):
         raise ApiError("A quality test is running. Wait for it to finish, or stop it, " + then, 409)
 
 
+def refuse_while_engine_changes():
+    """409: what is measured or tested must run on one engine from beginning to end."""
+    if any(j.get("kind") == "engine" and j.get("state") == "running" for j in download_jobs()):
+        raise ApiError("The engine is being updated. Wait for it to finish, or pause it, then try again.", 409)
+
+
 def refuse_while_replaced(ids):
     """409 while another version of one of these models is downloaded: the results of the old one would be saved for the new one."""
     if any(download.job_of(i) == "running" for i in ids):
@@ -350,6 +370,7 @@ def state_payload():
         running = runner.running()
     except Exception:
         running = None
+    engines.soon(s)
     try:
         default_root = str(paths.default_data_root())
     except Exception:
@@ -361,11 +382,14 @@ def state_payload():
         "default_root": default_root,
         "hardware": hw(),
         "running": running,
+        "with_pictures": runner.with_pictures(),
+        "running_old_engine": running is not None and not runner.serves(running, runner.with_pictures()),
         "loading": LOADING["model_id"],
         "voice": {"installed": bool(v.get("installed")), "enabled": bool(v.get("enabled", True)), "loaded": chat.is_loaded(),
                   "id": v.get("id")},
         "installed": models,
         "engine": engine_present(s),
+        "engine_update": engine_payload(s),
         "downloads": downloads_payload(),
         "removed": [m for m in download.removed() if m["model_id"] not in (s.get("models") or {})],
         "thinking_caps": THINKING_CAPS,
@@ -373,6 +397,14 @@ def state_payload():
         "warnings": paths.warnings(),
         "conversations": {"keep": conversations.choice(s), "stamp": conversations.STAMP["n"]},
     }
+
+
+def engine_payload(s=None):
+    try:
+        cat = catalog()
+    except ApiError:
+        cat = {}
+    return engines.payload(settings() if s is None else s, cat)
 
 
 def catalog_payload():
@@ -591,6 +623,51 @@ def resume_job(job_id):
         raise ApiError(str(e), 409)
 
 
+def add_pictures(model_id):
+    s = settings()
+    e = (s.get("models") or {}).get(model_id)
+    if not e:
+        raise ApiError("That model is not installed.")
+    if picture_part(e, model_by_id(catalog(), model_id) or {}, s)[0] != "add":
+        raise ApiError("There is no picture part to add to this model.", 409)
+    refuse_while_busy("before adding to a model.")
+    try:
+        return {"job_ids": [download.start_model(model_id, e["variant_id"])]}
+    except download.DownloadError as x:
+        raise ApiError(str(x), 409)
+
+
+def update_engine(tag):
+    s = settings()
+    offer = engines.newest(s, catalog())
+    if not offer or offer["tag"] != tag:
+        raise ApiError("This version of the engine is not offered any more. Look for a new one in Settings.", 409)
+    refuse_while_busy("before updating the engine.")
+    try:
+        return {"job_ids": [download.start_engine(f"{s.get('backend')}/{tag}")]}
+    except download.DownloadError as e:
+        raise ApiError(str(e), 409)
+
+
+def engine_choice(path, body):
+    try:
+        if path == "not_now":
+            engines.not_now(body.get("tag"))
+        elif path == "check":
+            if not isinstance(body.get("on"), bool):
+                raise ApiError("The choice was not understood.")
+            engines.set_check(body["on"])
+        elif path == "look":
+            engines.check()
+        else:
+            refuse_while_busy("before changing the engine.")
+            refuse_while_engine_changes()
+            engines.go_back()
+    except ValueError as e:
+        raise ApiError(str(e), 409 if path == "back" else 400)
+    return engine_payload()
+
+
 def start_quiz(body):
     mid = body.get("model_id")
     if mid not in (settings().get("models") or {}):
@@ -608,6 +685,7 @@ def start_quiz(body):
     if LOADING["model_id"]:
         raise ApiError("A model is loading for the chat. Try again in a moment.", 409)
     refuse_while_busy("then try again.")
+    refuse_while_engine_changes()
     refuse_while_replaced([mid])
     try:
         return {"job_id": quiz.start(mid, tests, strict=strict)}
@@ -628,6 +706,7 @@ def start_tune(body):
     if LOADING["model_id"]:
         raise ApiError("A model is loading for the chat. Try again in a moment.", 409)
     refuse_while_busy("then try again.")
+    refuse_while_engine_changes()
     refuse_while_replaced(ids)
     try:
         return {"job_id": tuner.start(ids)}
@@ -656,17 +735,17 @@ def pick(body):
 
 
 def load_model(body):
-    mid = body.get("model_id")
+    mid, pictures = body.get("model_id"), body.get("pictures") is True
     s = settings()
     if mid not in (s.get("models") or {}):
         raise ApiError("That model is not installed.")
     refuse_while_busy("then try again.")
     with LOAD_LOCK:
-        if runner.running() == mid:
+        if runner.serves(mid, pictures):
             return {"ok": True, "seconds": 0}
         LOADING["model_id"] = mid
         try:
-            r = runner.start(mid)
+            r = runner.start(mid, pictures=pictures)
         finally:
             LOADING["model_id"] = None
     if not r.get("ok"):
@@ -811,6 +890,8 @@ def build_report():
     add(f"Data folder: {root}")
     eng = s.get("engine") or {}
     add(f"Engine tag: {eng.get('tag')}   folder: {eng.get('dir')}   backend setting: {s.get('backend')}   present: {engine_present(s)}")
+    e = engine_payload(s)
+    add(f"Engine before: {e['back']}   looks for new versions: {e['check']}   proposed: {(e['offer'] or {}).get('tag')}")
     add(f"Ports: {s.get('ports')}")
     try:
         add(f"Loaded model: {runner.running()}")
@@ -1049,6 +1130,12 @@ class Handler(BaseHTTPRequestHandler):
                 out = remove_model(body.get("model_id"))
             elif path == "/api/models/restore":
                 out = restore_model(body.get("model_id"))
+            elif path == "/api/models/pictures":
+                out = add_pictures(body.get("model_id"))
+            elif path == "/api/engine/update":
+                out = update_engine(body.get("tag"))
+            elif path in ("/api/engine/not_now", "/api/engine/check", "/api/engine/look", "/api/engine/back"):
+                out = engine_choice(path.rsplit("/", 1)[1], body)
             elif path == "/api/custom/lookup":
                 out = custom_lookup(body)
             elif path == "/api/custom/install":
@@ -1116,6 +1203,8 @@ class Handler(BaseHTTPRequestHandler):
                     if not (isinstance(m, dict) and m.get("role") == "system")]
         if not tools:
             messages = flatten_tools(messages)
+        if has_picture(messages) and entry.get("mmproj_on_demand") and not runner.with_pictures():
+            return self.send_json({"error": "This model is loaded without its picture part. Load it again, then ask again."}, 409)
         if system:
             messages.insert(0, {"role": "system", "content": system})
         base = {"model": entry.get("alias") or mid, "stream": True,

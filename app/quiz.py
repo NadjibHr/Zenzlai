@@ -201,8 +201,9 @@ def load_set(test):
 
 
 def can_see(entry):
-    """True when the installed model reads pictures (it has an image projector)."""
-    return bool((entry or {}).get("vision")) and bool((entry or {}).get("mmproj"))
+    """True when the installed model reads pictures (it has an image projector that this engine can use)."""
+    e = entry or {}
+    return bool(e.get("vision") and e.get("mmproj")) and (not e.get("mmproj_engine") or runner.reads_pictures(e, paths.load_settings() or {}))
 
 
 def offered_tests(entry):
@@ -971,11 +972,15 @@ def _run_job(jid, plan):
         ctx = int(entry.get("ctx") or 8192)
         max_tokens = max(512, min(TOKENS_THINKING if thinking else TOKENS_PLAIN, ctx - PROMPT_RESERVE))
         timeout = TIMEOUT_THINKING if thinking else TIMEOUT_PLAIN
-        r = runner.start(mid, timeout=LOAD_TIMEOUT, should_abort=ev.is_set)
-        if ev.is_set():
-            raise Cancelled()
-        if not r.get("ok"):
-            raise _Failed("The model did not start: " + (r.get("error") or "unknown reason"))
+
+        def load(pictures):
+            r = runner.start(mid, timeout=LOAD_TIMEOUT, should_abort=ev.is_set, pictures=pictures)
+            if ev.is_set():
+                raise Cancelled()
+            if not r.get("ok"):
+                raise _Failed("The model did not start: " + (r.get("error") or "unknown reason"))
+        eyes = plan[0][0] == "pictures"
+        load(eyes)
         alias = entry.get("alias") or mid
         by_test = {}
         for t, _ in plan:
@@ -985,6 +990,10 @@ def _run_job(jid, plan):
         for t, q in plan:
             if ev.is_set():
                 raise Cancelled()
+            if entry.get("mmproj_on_demand") and eyes != (t == "pictures"):
+                eyes = not eyes
+                _update(jid, message="Loading the model with its picture part." if eyes else "Loading the model.")
+                load(eyes)
             seen[t] += 1
             _update(jid, message=f"{TITLES[t]}: question {seen[t]} of {by_test[t]} ({q['label']}).")
             ok, note = _ask_and_grade(t, q, alias, max_tokens, timeout, ev, strict)

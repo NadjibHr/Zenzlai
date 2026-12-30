@@ -1,34 +1,39 @@
 {
   "version": 1,
   "engine": {
-    "tag": "b12681",
+    "tag": "b13548",
     "assets": {
       "cuda": [
         {
-          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12681/llama-b12681-bin-win-cuda-13.5-x64.zip",
-          "size_bytes": 225953336
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13548/llama-b13548-bin-win-cuda-13.5-x64.zip",
+          "size_bytes": 240170431,
+          "sha256": "0bc52f4991ce136b0b35517f44e89a2bc26b4b6c8d5af49a5cd268502d5a5da2"
         },
         {
-          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12681/cudart-llama-bin-win-cuda-13.5-x64.zip",
-          "size_bytes": 426314199
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13548/cudart-llama-bin-win-cuda-13.5-x64.zip",
+          "size_bytes": 426314199,
+          "sha256": "c2bf4cc202bfbaaa7a0b75f5082457c3811326947bb216059b72839d844e9cba"
         }
       ],
       "vulkan": [
         {
-          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12681/llama-b12681-bin-win-vulkan-x64.zip",
-          "size_bytes": 39066356
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13548/llama-b13548-bin-win-vulkan-x64.zip",
+          "size_bytes": 31112072,
+          "sha256": "3e5fec8ec11e2c36b947a69a4e443574d91bb9da910ba578bf1507acea278827"
         }
       ],
       "cpu": [
         {
-          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12681/llama-b12681-bin-win-cpu-x64.zip",
-          "size_bytes": 25216175
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13548/llama-b13548-bin-win-cpu-x64.zip",
+          "size_bytes": 27731024,
+          "sha256": "1513a0fd44d607b42828b6499f56ff6b3c7a94bd91770e8305c90d408f44cbc6"
         }
       ],
       "metal": [
         {
-          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12681/llama-b12681-bin-macos-arm64.tar.gz",
-          "size_bytes": 16820137
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13548/llama-b13548-bin-macos-arm64.tar.gz",
+          "size_bytes": 17874163,
+          "sha256": "f636cd17f194e4965781d7f43c45feff663b0bb81afa3563735dfd15deaa6840"
         }
       ]
     }
@@ -243,11 +248,11 @@
         "coder"
       ],
       "uncensored": false,
-      "vision": false,
+      "vision": true,
       "thinking": true,
       "arch": "dense",
       "intelligence": 6,
-      "description": "The smartest model in this list: strong at code, reasoning and electronics. Text only here. It always thinks briefly before it answers, even with Thinking off.",
+      "description": "The smartest model in this list: strong at code, reasoning and electronics. It reads pictures too, but answers more slowly then. It always thinks briefly before it answers, even with Thinking off.",
       "variants": [
         {
           "id": "iq3_xxs",
@@ -256,7 +261,13 @@
           "repo": "unsloth/Muse-Glimmer-1.5-30B-GGUF",
           "file": "Muse-Glimmer-1.5-30B-UD-IQ3_XXS.gguf",
           "size_bytes": 13124419872,
-          "mmproj": null
+          "mmproj": {
+            "repo": "unsloth/Muse-Glimmer-1.5-30B-GGUF",
+            "file": "mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf",
+            "size_bytes": 2055298080,
+            "min_engine": "b13548",
+            "on_demand": true
+          }
         },
         {
           "id": "q3_k_xl",
@@ -265,7 +276,13 @@
           "repo": "unsloth/Muse-Glimmer-1.5-30B-GGUF",
           "file": "Muse-Glimmer-1.5-30B-UD-Q3_K_XL.gguf",
           "size_bytes": 14115152160,
-          "mmproj": null
+          "mmproj": {
+            "repo": "unsloth/Muse-Glimmer-1.5-30B-GGUF",
+            "file": "mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf",
+            "size_bytes": 2055298080,
+            "min_engine": "b13548",
+            "on_demand": true
+          }
         },
         {
           "id": "q4_k_xl",
@@ -274,7 +291,13 @@
           "repo": "unsloth/Muse-Glimmer-1.5-30B-GGUF",
           "file": "Muse-Glimmer-1.5-30B-UD-Q4_K_XL.gguf",
           "size_bytes": 15686273120,
-          "mmproj": null
+          "mmproj": {
+            "repo": "unsloth/Muse-Glimmer-1.5-30B-GGUF",
+            "file": "mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf",
+            "size_bytes": 2055298080,
+            "min_engine": "b13548",
+            "on_demand": true
+          }
         },
         {
           "id": "q5_k_m",
@@ -283,7 +306,13 @@
           "repo": "unsloth/Muse-Glimmer-1.5-30B-GGUF",
           "file": "Muse-Glimmer-1.5-30B-UD-Q5_K_M.gguf",
           "size_bytes": 19194299168,
-          "mmproj": null
+          "mmproj": {
+            "repo": "unsloth/Muse-Glimmer-1.5-30B-GGUF",
+            "file": "mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf",
+            "size_bytes": 2055298080,
+            "min_engine": "b13548",
+            "on_demand": true
+          }
         },
         {
           "id": "q6_k_xl",
@@ -292,7 +321,13 @@
           "repo": "unsloth/Muse-Glimmer-1.5-30B-GGUF",
           "file": "Muse-Glimmer-1.5-30B-UD-Q6_K_XL.gguf",
           "size_bytes": 26245435936,
-          "mmproj": null
+          "mmproj": {
+            "repo": "unsloth/Muse-Glimmer-1.5-30B-GGUF",
+            "file": "mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf",
+            "size_bytes": 2055298080,
+            "min_engine": "b13548",
+            "on_demand": true
+          }
         }
       ],
       "recipe": {
@@ -378,11 +413,11 @@
         "coder"
       ],
       "uncensored": true,
-      "vision": false,
+      "vision": true,
       "thinking": true,
       "arch": "dense",
       "intelligence": 6,
-      "description": "The same model as Muse Glimmer 1.5, but it answers without refusing requests. Text only here.",
+      "description": "The same model as Muse Glimmer 1.5, but it answers without refusing requests. It reads pictures too, but answers more slowly then.",
       "variants": [
         {
           "id": "iq3_xxs",
@@ -391,7 +426,13 @@
           "repo": "AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF",
           "file": "Muse-Glimmer-1.5-30B-Uncensored-IQ3_XXS.gguf",
           "size_bytes": 11142406592,
-          "mmproj": null
+          "mmproj": {
+            "repo": "unsloth/Muse-Glimmer-1.5-30B-GGUF",
+            "file": "mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf",
+            "size_bytes": 2055298080,
+            "min_engine": "b13548",
+            "on_demand": true
+          }
         },
         {
           "id": "iq3_s",
@@ -400,7 +441,13 @@
           "repo": "AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF",
           "file": "Muse-Glimmer-1.5-30B-Uncensored-IQ3_S.gguf",
           "size_bytes": 12524102336,
-          "mmproj": null
+          "mmproj": {
+            "repo": "unsloth/Muse-Glimmer-1.5-30B-GGUF",
+            "file": "mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf",
+            "size_bytes": 2055298080,
+            "min_engine": "b13548",
+            "on_demand": true
+          }
         },
         {
           "id": "q3_k_m",
@@ -409,7 +456,13 @@
           "repo": "AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF",
           "file": "Muse-Glimmer-1.5-30B-Uncensored-Q3_K_M.gguf",
           "size_bytes": 13680542176,
-          "mmproj": null
+          "mmproj": {
+            "repo": "unsloth/Muse-Glimmer-1.5-30B-GGUF",
+            "file": "mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf",
+            "size_bytes": 2055298080,
+            "min_engine": "b13548",
+            "on_demand": true
+          }
         },
         {
           "id": "iq4_xs",
@@ -418,7 +471,13 @@
           "repo": "AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF",
           "file": "Muse-Glimmer-1.5-30B-Uncensored-IQ4_XS.gguf",
           "size_bytes": 15218454464,
-          "mmproj": null
+          "mmproj": {
+            "repo": "unsloth/Muse-Glimmer-1.5-30B-GGUF",
+            "file": "mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf",
+            "size_bytes": 2055298080,
+            "min_engine": "b13548",
+            "on_demand": true
+          }
         },
         {
           "id": "q4_k_m",
@@ -427,7 +486,13 @@
           "repo": "AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF",
           "file": "Muse-Glimmer-1.5-30B-Uncensored-Q4_K_M.gguf",
           "size_bytes": 16935316192,
-          "mmproj": null
+          "mmproj": {
+            "repo": "unsloth/Muse-Glimmer-1.5-30B-GGUF",
+            "file": "mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf",
+            "size_bytes": 2055298080,
+            "min_engine": "b13548",
+            "on_demand": true
+          }
         },
         {
           "id": "q5_k_m",
@@ -436,7 +501,13 @@
           "repo": "AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF",
           "file": "Muse-Glimmer-1.5-30B-Uncensored-Q5_K_M.gguf",
           "size_bytes": 19811400416,
-          "mmproj": null
+          "mmproj": {
+            "repo": "unsloth/Muse-Glimmer-1.5-30B-GGUF",
+            "file": "mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf",
+            "size_bytes": 2055298080,
+            "min_engine": "b13548",
+            "on_demand": true
+          }
         },
         {
           "id": "q6_k",
@@ -445,7 +516,13 @@
           "repo": "AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF",
           "file": "Muse-Glimmer-1.5-30B-Uncensored-Q6_K.gguf",
           "size_bytes": 22867239904,
-          "mmproj": null
+          "mmproj": {
+            "repo": "unsloth/Muse-Glimmer-1.5-30B-GGUF",
+            "file": "mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf",
+            "size_bytes": 2055298080,
+            "min_engine": "b13548",
+            "on_demand": true
+          }
         }
       ],
       "recipe": {

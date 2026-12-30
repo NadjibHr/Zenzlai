@@ -4,7 +4,9 @@ Every download has its own thread, so all of them run at once; each can be pause
 continued and cancelled. Files are written to "<name>.part" and resumed with
 an HTTP Range request when a transfer was interrupted. Sizes are checked
 against the catalogue. Engine archives (.zip or .tar.gz) are unpacked into
-engine/<backend>/ so that llama-server sits at the top of that folder.
+engine/<backend>/ so that llama-server sits at the top of that folder. Another
+version gets a folder of its own, engine/<backend>-<version>/: the engine in
+use stays as it is until the new one has started and sees the graphics card.
 
 settings["downloads"] lists what is not finished. At the next start restore_jobs()
 shows those as paused; none of them starts by itself.
@@ -16,6 +18,7 @@ Locks: _LOCK guards the jobs, paths.SETTINGS_LOCK the settings file. They are ne
 _REMOVE_LOCK lets one removal, Undo or clean-up run at a time; it is taken before the other two, never inside them.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -333,11 +336,12 @@ def restore_jobs() -> None:
                 model_id, variant_id = target.split("/")
                 _model_files(model_id, variant_id)
                 have = (s.get("models") or {}).get(model_id) or {}
-                if have.get("variant_id") != variant_id:      # installed already: once more would undo its optimising
+                if have.get("variant_id") != variant_id or not have.get("mmproj") and len(_model_files(model_id, variant_id)[2]) > 1:
                     start_model(model_id, variant_id, start=False)
             elif kind == "engine":
                 _engine_files(target)
-                start_engine(target, start=False)
+                if target.partition("/")[2] != (s.get("engine") or {}).get("tag"):
+                    start_engine(target, start=False)
             elif kind == "voice":
                 _voice_files(target)
                 start_voice(target, start=False)
@@ -693,8 +697,15 @@ def install_archives(archives: list[Path], dest: Path) -> None:
     shutil.rmtree(staging, ignore_errors=True)
 
 
-def _engine_files(backend: str) -> tuple:
+def _engine_files(target: str) -> tuple:
+    """target: the kind of card, for the version in the catalogue, or <kind>/<version>, also for one from the release page."""
+    backend, _, tag = target.partition("/")
     engine = load_catalog().get("engine") or {}
+    if tag and tag != engine.get("tag"):
+        found = (paths.load_settings().get("engine_check") or {}).get("found") or {}
+        if (found.get("tag"), found.get("backend")) != (tag, backend):
+            raise DownloadError("This version of the engine is not offered any more. Look for a new one in Settings.")
+        engine = {"tag": tag, "assets": {backend: found.get("assets")}}
     assets = (engine.get("assets") or {}).get(backend)
     if not assets:
         raise DownloadError(f"No engine is available for '{backend}' in the download list.")
@@ -703,23 +714,73 @@ def _engine_files(backend: str) -> tuple:
     return engine, root, [(a["url"], cache / _archive_name(a["url"]), int(a.get("size_bytes") or 0)) for a in assets]
 
 
-def start_engine(backend: str, start: bool = True) -> str:
+def engine_open() -> bool:
+    with _LOCK:
+        return any(j["kind"] == "engine" and j["state"] in ("running", "paused") for j in _JOBS.values())
+
+
+def engine_folder(rel) -> Path | None:
+    """engine/<name> as a full path. None for anything else: settings.json can be edited, and old engines are deleted."""
+    if not isinstance(rel, str) or not re.fullmatch(r"engine/[A-Za-z0-9]+(-[A-Za-z0-9]+)?", rel):
+        return None
+    return _root() / rel
+
+
+def _check_sum(file: Path, expected: str | None) -> None:
+    if not expected:
+        return
+    with open(file, "rb") as f:
+        right = hashlib.file_digest(f, "sha256").hexdigest() == expected
+    if not right:
+        file.unlink()
+        raise DownloadError(f"{file.name} is not the file that was expected (wrong checksum), so it was deleted. Try again.")
+
+
+def _try_engine(folder: Path, backend: str) -> None:
+    import runner
+    seen = runner.devices([str(folder / paths.engine_name())])
+    if seen is None or (not seen and backend in ("cuda", "vulkan")):
+        shutil.rmtree(folder, ignore_errors=True)
+        why = "does not start on this computer" if seen is None else "does not find your graphics card"
+        raise DownloadError(f"The new engine {why}. The one you have stays in use.")
+
+
+def start_engine(target: str, start: bool = True) -> str:
+    backend = target.partition("/")[0]
+
     def run(job):
-        engine, root, items = _engine_files(backend)
+        engine, root, items = _engine_files(target)
+        tag, s = engine.get("tag"), paths.load_settings()
+        old = {**(s.get("engine") or {}), "backend": s.get("backend")}
+        beside = bool(old.get("tag")) and old["tag"] != tag and paths.engine_binary(s) is not None
+        rel = f"engine/{backend}-{tag}" if beside else f"engine/{backend}"
+        if old.get("tag") == tag and old["backend"] == backend and engine_folder(old.get("dir")):
+            rel = old["dir"]
         _fetch_all(job, items)
         with _LOCK:                                 # a pause is either seen here or refused from now on
             _check_stop(job)
             job.update(can_pause=False, file="Unpacking the engine")
-        install_archives([d for _, d, _ in items], root / "engine" / backend)
+        for (_, file, _), a in zip(items, engine["assets"][backend]):
+            _check_sum(file, a.get("sha256"))
+        install_archives([d for _, d, _ in items], root / rel)
+        if beside:
+            _set(job, file="Trying the new engine")
+            _try_engine(root / rel, backend)
         with paths.SETTINGS_LOCK:
             s = paths.load_settings()
+            older = (s.get("engine_before") or {}).get("dir") if beside else None
             s["backend"] = backend
-            s["engine"] = {"tag": engine.get("tag"), "dir": f"engine/{backend}"}
-            _drop_entry(s, "engine", backend)
+            s["engine"] = {"tag": tag, "dir": rel}
+            if beside:
+                s["engine_before"] = old
+            _drop_entry(s, "engine", target)
             paths.save_settings(s)
+        gone = engine_folder(older)
+        if gone and older not in (rel, old.get("dir")):
+            shutil.rmtree(gone, ignore_errors=True)
         shutil.rmtree(root / "engine" / "_downloads", ignore_errors=True)
         _set(job, file=None)
-    return _new_job("engine", backend, run, *_known(lambda: _engine_files(backend)[2]), start=start)
+    return _new_job("engine", target, run, *_known(lambda: _engine_files(target)[2]), start=start)
 
 
 # --------------------------------------------------------------- models
@@ -731,10 +792,12 @@ def untuned_entry(model: dict, variant: dict) -> dict:
     ctx = int(recipe.get("min_ctx") or 4096)
     args = list(recipe.get("base_args") or []) + list(recipe.get("sampling") or []) + ["-c", str(ctx)]
     mm = variant.get("mmproj")
+    part = {k: mm[old] for k, old in (("mmproj_engine", "min_engine"), ("mmproj_on_demand", "on_demand")) if mm and mm.get(old)}
     return {
         "variant_id": variant["id"],
         "file": f"models/{mid}/{_local_name(variant['file'])}",
         "mmproj": f"models/{mid}/{_local_name(mm['file'])}" if mm else None,
+        **part,
         "alias": model.get("alias") or mid,
         "roles": list(model.get("roles") or []),
         "uncensored": bool(model.get("uncensored")),
@@ -764,7 +827,10 @@ def start_model(model_id: str, variant_id: str, start: bool = True) -> str:
         folder, keep = items[0][1].parent, {d.name for _, d, _ in items}
         with paths.SETTINGS_LOCK:
             s = paths.load_settings()
-            s.setdefault("models", {})[model_id] = entry
+            have = s.setdefault("models", {}).get(model_id) or {}
+            if (have.get("variant_id"), have.get("file")) == (entry["variant_id"], entry["file"]):      # only its picture part was missing
+                entry = {**have, **{k: v for k, v in entry.items() if k.startswith("mmproj") or k == "vision"}}
+            s["models"][model_id] = entry
             _drop_entry(s, "model", f"{model_id}/{variant_id}")
             paths.save_settings(s)
         for f in folder.iterdir():  # files of a previously installed version

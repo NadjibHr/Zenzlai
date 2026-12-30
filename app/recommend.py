@@ -59,13 +59,13 @@ def _pair(need_mb: float, have_mb: float) -> tuple[str, str]:
 def _variant_size_mb(variant: dict) -> tuple[float, float]:
     weights = variant.get("size_bytes", 0) / MIB
     mmproj = variant.get("mmproj") or {}
-    return weights, (mmproj.get("size_bytes", 0) / MIB if mmproj else 0.0)
+    return weights, (0.0 if mmproj.get("on_demand") else mmproj.get("size_bytes", 0) / MIB)
 
 
 def need_mb(variant: dict, recipe: dict, ctx: int | None = None) -> int:
     """Memory one variant needs at a given context size (default: min_ctx).
 
-    need = weights + image projector (mmproj)
+    need = weights + image projector (mmproj), unless it is loaded only for pictures
          + context memory (kv_mb_per_1k_ctx x ctx / 1024)
          + margin (256 MB + 2 % of the weights) for the engine's buffers.
     """

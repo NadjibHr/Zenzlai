@@ -403,7 +403,7 @@ class _ModelTuner:
         try:
             root = Path(paths.data_root())
             self.weights_mb = (root / model["file"]).stat().st_size // (1024 * 1024)
-            if model.get("mmproj"):
+            if model.get("mmproj") and not model.get("mmproj_on_demand"):
                 self.weights_mb += (root / model["mmproj"]).stat().st_size // (1024 * 1024)
         except (OSError, KeyError, TypeError):
             pass
